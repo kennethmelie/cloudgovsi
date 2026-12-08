@@ -2,7 +2,7 @@
 
 Government contract capture for CloudOneSoftware LLC. Formerly GovNexus. No AWS.
 
-- **Finds** opportunities on SAM.gov (official API), NJSTART (public open bids) and Public Purchase (company sign-in), every morning and on demand.
+- **Finds** opportunities on SAM.gov (official API), NJSTART (public open bids) and Public Purchase (open bid search at publicpurchase.com/gems/browse/search), every morning and on demand.
 - **Scores** each one with Claude for pWin as prime contractor, with no subcontractors. A 70–100% slider (default 85%) sets the bar.
 - **Breaks down** a selected contract into requirement tabs: eligibility, technical, forms and certifications, pricing, past performance, personnel, submission, and a compliance matrix.
 - **Fills** the application with Claude from the capture profile, and asks for anything only the company knows.

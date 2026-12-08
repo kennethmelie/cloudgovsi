@@ -25,7 +25,7 @@ function toOpp(ws: string, source: Source, l: Listing): Opportunity {
 
 async function readListings(env: Env, source: Source, naics: string[], keywords: string): Promise<Listing[]> {
   if (source === 'SAM.gov') return searchSam(env, naics, keywords);
-  const text = source === 'NJSTART' ? await njstartOpenBids(env) : await publicPurchaseBids(env);
+  const text = source === 'NJSTART' ? await njstartOpenBids(env) : await publicPurchaseBids(env, keywords);
   const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(text, source));
   return (Array.isArray(items) ? items : []).filter(i => i && i.title);
 }

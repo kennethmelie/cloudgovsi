@@ -43,8 +43,8 @@ Under **Variables and Secrets**, click **Add**, choose **Secret**, and add each 
 | `ANTHROPIC_API_KEY` | https://console.anthropic.com/settings/keys |
 | `SAM_API_KEY` | https://sam.gov/profile/details → Public API Key |
 | `SUPABASE_SERVICE_ROLE_KEY` | https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/settings/api-keys → Secret key (used only by the morning scan) |
-| `PUBLICPURCHASE_USERNAME` | Your Public Purchase vendor login |
-| `PUBLICPURCHASE_PASSWORD` | Your Public Purchase vendor password |
+| `PUBLICPURCHASE_USERNAME` | Optional. Your Public Purchase vendor login, used only if the bid search at https://www.publicpurchase.com/gems/browse/search asks for a sign-in |
+| `PUBLICPURCHASE_PASSWORD` | Optional. The matching password |
 
 ## 6. Sign in
 
