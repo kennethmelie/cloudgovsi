@@ -3,7 +3,7 @@ import { Db, enc } from './db';
 import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './prompts';
 import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
-import { Env, HttpError, Listing, Opportunity, Source } from './types';
+import { EMAIL_SOURCES, Env, HttpError, Listing, Opportunity, Source } from './types';
 
 export const slug = (s: string) => (s || 'x').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'opp';
 const isoDate = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
@@ -41,7 +41,7 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
     return out;
   }
   if (source === 'NJSTART') return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids));
-  // Public Purchase hides bids behind its sign-in, so its bids arrive by email instead (see ingestEmail).
+  // Public Purchase and IonWave hide bids behind sign-ins, so their bids arrive by email instead (see ingestEmail).
   return [];
 }
 
@@ -56,13 +56,13 @@ async function saveListings(env: Env, db: Db, ws: string, source: Source, listin
   return { found: opps.length, fresh: fresh.length };
 }
 
-/** One Public Purchase bid email: read every bid in it, score the new ones, log the run. */
-export async function ingestEmail(env: Env, db: Db, ws: string, subject: string, snap: Snapshot) {
-  const [run] = await db.insert('scan_runs', { workspace_id: ws, source: 'Public Purchase', note: ('Email: ' + subject).slice(0, 300) });
+/** One bid-notice email (Public Purchase or IonWave): read every bid in it, score the new ones, log the run. */
+export async function ingestEmail(env: Env, db: Db, ws: string, source: Source, subject: string, snap: Snapshot) {
+  const [run] = await db.insert('scan_runs', { workspace_id: ws, source, note: ('Email: ' + subject).slice(0, 300) });
   try {
-    const r = await saveListings(env, db, ws, 'Public Purchase', await fromPage(env, 'Public Purchase', snap));
+    const r = await saveListings(env, db, ws, source, await fromPage(env, source, snap));
     await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: r.found, new_count: r.fresh, status: 'done' });
-    await db.audit(ws, 'email', `Public Purchase email "${subject.slice(0, 120)}": ${r.found} bids, ${r.fresh} new`);
+    await db.audit(ws, 'email', `${source} email "${subject.slice(0, 120)}": ${r.found} bids, ${r.fresh} new`);
     return r;
   } catch (e: any) {
     await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), status: 'failed', note: String(e?.message || e).slice(0, 300) });
@@ -98,7 +98,7 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
 export async function scan(env: Env, db: Db, ws: string, sources: Source[], naics: string[], keywords: string) {
   const report: Record<string, string> = {};
   for (const source of sources) {
-    if (source === 'Public Purchase') { report[source] = 'Arrives by email; nothing to scan'; continue; }
+    if (EMAIL_SOURCES.includes(source)) { report[source] = 'Arrives by email; nothing to scan'; continue; }
     const [run] = await db.insert('scan_runs', { workspace_id: ws, source });
     try {
       const r = await saveListings(env, db, ws, source, await readListings(env, source, naics, keywords));

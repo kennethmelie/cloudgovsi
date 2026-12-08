@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STAGES = [['new','New match','#579bfc'],['qualify','Qualifying','#a25ddc'],['write','Writing','#fdab3d'],['ready','Ready to submit','#00c875'],['submitted','Submitted','#037f4c'],['nobid','No bid','#c4c4c4'],['won','Won','#00c875'],['lost','Lost','#df2f4a']];
-const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' } };
+const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' }, 'IonWave': { c: '#ff642e', desc: 'Bid notices from agencies on IonWave, such as University of Kansas eBids. CloudGovSI never signs in.' } };
 const TABS = [['overview','Overview'],['eligibility','Eligibility'],['technical','Technical'],['forms','Forms & certifications'],['pricing','Pricing'],['pastPerformance','Past performance'],['personnel','Personnel'],['submission','Submission'],['matrix','Compliance matrix']];
 const ST = { met: ['Met','var(--green)'], gap: ['Gap','var(--red)'], open: ['Confirm','var(--orange)'] };
 const TITLES = { board: ['Pursuit board','Every opportunity from SAM.gov, NJSTART and Public Purchase, scored for CloudOneSoftware as prime.'], discover: ['Discover','Scan the three sources, or add one solicitation by link or pasted text.'], contract: ['Requirements','Every requirement of the selected contract, by area.'], submit: ['Submission','Claude fills the application and asks you for what only you know.'], profile: ['Capture profile','What Claude knows about the company when it scores and writes.'], ledger: ['Audit ledger','Hash-chained record of every scan, score, draft and submission.'] };
@@ -58,7 +58,7 @@ function renderSources() {
   $('#srcCards').innerHTML = Object.entries(SRC).map(([n, s]) => {
     const r = S.runs.find(x => x.source === n);
     const st = r ? (r.status === 'failed' ? 'Last scan failed: ' + (r.note || '') : r.status === 'running' ? 'Scanning…' : `${r.found ?? 0} read, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'Not scanned yet';
-    if (n === 'Public Purchase') {
+    if (n === 'Public Purchase' || n === 'IonWave') {
       const em = r ? (r.status === 'failed' ? 'Last email failed: ' + (r.note || '') : `Last email: ${r.found ?? 0} bids, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'No bid email received yet';
       return `<div class="card" style="--cc:${s.c}"><h3>${esc(n)}</h3><p>${esc(s.desc)}</p><div class="st">${esc(em)}</div><div class="st">Bid emails go to <b>${esc(inbound || 'the address in setup')}</b></div>${inbound ? `<button class="ghost copy" data-copytext="${esc(inbound)}">Copy address</button>` : ''}</div>`;
     }

@@ -11,26 +11,35 @@ const stripTags = (h: string) =>
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 
-export interface InboundCheck { ok: boolean; reason?: string }
+export type EmailSource = 'Public Purchase' | 'IonWave';
+export interface InboundCheck { ok: boolean; reason?: string; source?: EmailSource }
+
+/** Bid-notice senders CloudGovSI accepts, by domain. IonWave notices come from <agency>@customer.ionwave.net. */
+function sourceForDomain(domain: string): EmailSource | undefined {
+  if (domain === 'publicpurchase.com' || domain.endsWith('.publicpurchase.com')) return 'Public Purchase';
+  if (domain === 'ionwave.net' || domain.endsWith('.ionwave.net')) return 'IonWave';
+  return undefined;
+}
 
 /**
- * Accepts mail only from Public Purchase itself or from the owner's own
- * addresses (forwarding), and only when the sender passed SPF or DKIM.
+ * Accepts mail only from a known bid-notice sender (Public Purchase, IonWave)
+ * or from the owner's own addresses (forwarding), and only when the sender
+ * passed SPF or DKIM.
  */
 export function checkSender(env: Env, from: string, headers: Headers, size: number): InboundCheck {
   if (size > MAX_BYTES) return { ok: false, reason: 'Message too large' };
   const addr = from.toLowerCase().trim();
   const domain = addr.split('@')[1] || '';
   const owners = (env.INBOUND_OWNER_ADDRESSES || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-  const fromPublicPurchase = domain === 'publicpurchase.com' || domain.endsWith('.publicpurchase.com');
-  if (!fromPublicPurchase && !owners.includes(addr)) return { ok: false, reason: 'Sender not accepted' };
+  const source = sourceForDomain(domain);
+  if (!source && !owners.includes(addr)) return { ok: false, reason: 'Sender not accepted' };
   const auth = (headers.get('authentication-results') || headers.get('arc-authentication-results') || '').toLowerCase();
   if (auth && !/dkim=pass|spf=pass/.test(auth)) return { ok: false, reason: 'Sender failed SPF and DKIM' };
-  return { ok: true };
+  return { ok: true, source };
 }
 
 /** Turns one inbound email into page-like text plus the links it contains. */
-export async function emailSnapshot(raw: ReadableStream): Promise<{ subject: string; snap: Snapshot; mentionsPublicPurchase: boolean }> {
+export async function emailSnapshot(raw: ReadableStream): Promise<{ subject: string; snap: Snapshot; detected?: EmailSource }> {
   const mail = await PostalMime.parse(raw);
   const html = mail.html || '';
   const links: { t: string; h: string }[] = [];
@@ -48,6 +57,8 @@ export async function emailSnapshot(raw: ReadableStream): Promise<{ subject: str
     if (!seen.has(m[0]) && links.length < 400) { seen.add(m[0]); links.push({ t: m[0], h: m[0] }); }
   }
   const subject = mail.subject || '';
-  const mentionsPublicPurchase = /public ?purchase/i.test(subject + ' ' + text) || links.some(l => /publicpurchase\.com/i.test(l.h));
-  return { subject, snap: { text: `Subject: ${subject}\n\n${text}`, links }, mentionsPublicPurchase };
+  // For forwarded mail the sender is the owner, so tell the source from the content.
+  const all = subject + ' ' + text + ' ' + links.map(l => l.h).join(' ');
+  const detected: EmailSource | undefined = /ionwave\.net|ionwave/i.test(all) ? 'IonWave' : /publicpurchase\.com|public ?purchase/i.test(all) ? 'Public Purchase' : undefined;
+  return { subject, snap: { text: `Subject: ${subject}\n\n${text}`, links }, detected };
 }

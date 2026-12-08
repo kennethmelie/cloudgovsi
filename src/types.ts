@@ -13,8 +13,10 @@ export interface Env {
   INBOUND_OWNER_ADDRESSES?: string;
 }
 
-export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase';
-export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase'];
+export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave';
+export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave'];
+/** Sources that arrive by email rather than by scanning. */
+export const EMAIL_SOURCES: Source[] = ['Public Purchase', 'IonWave'];
 
 export interface Listing {
   title: string;

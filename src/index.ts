@@ -103,16 +103,17 @@ export default {
   },
 
   /**
-   * Public Purchase bid emails, delivered by Cloudflare Email Routing to this Worker.
-   * Only Public Purchase or the owner's own addresses are accepted. Nothing is ever sent back.
+   * Bid-notice emails (Public Purchase, IonWave), delivered by Cloudflare Email Routing to this Worker.
+   * Only those senders or the owner's own addresses are accepted. Nothing is ever sent back.
    */
   async email(message: ForwardableEmailMessage, env: Env, _ctx: ExecutionContext) {
     const check = checkSender(env, message.from, message.headers, message.rawSize);
     if (!check.ok) { message.setReject(check.reason || 'Not accepted'); return; }
-    const { subject, snap, mentionsPublicPurchase } = await emailSnapshot(message.raw);
-    if (!mentionsPublicPurchase) { message.setReject('Only Public Purchase bid notices are accepted'); return; }
+    const { subject, snap, detected } = await emailSnapshot(message.raw);
+    const source = check.source || detected;
+    if (!source) { message.setReject('Only Public Purchase or IonWave bid notices are accepted'); return; }
     const db = new Db(env, 'service');
-    try { await ingestEmail(env, db, env.DEFAULT_WORKSPACE_ID, subject, snap); }
+    try { await ingestEmail(env, db, env.DEFAULT_WORKSPACE_ID, source, subject, snap); }
     catch (e) { console.error('email ingest', e); }
   },
 
