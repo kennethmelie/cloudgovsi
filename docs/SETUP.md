@@ -1,6 +1,6 @@
 # CloudGovSI setup
 
-No source needs a login: SAM.gov, NJSTART and Public Purchase are all read from their public search pages, and every result links straight to its listing.
+CloudGovSI never signs in anywhere. SAM.gov and NJSTART are read from their public search pages. Public Purchase bids arrive through its daily bid emails. Every result links straight to its listing.
 
 The database is already built and holds the CloudOneSoftware profile and the first NJSTART opportunity. These steps connect the code, the hosting and the keys. Each step is a link and a few clicks.
 
@@ -46,7 +46,21 @@ Under **Variables and Secrets**, click **Add**, choose **Secret**, and add each 
 | `SAM_API_KEY` | Optional. Without it, scans read the public sam.gov search. With it, scans use the official API: https://sam.gov/profile/details → Public API Key |
 | `SUPABASE_SERVICE_ROLE_KEY` | https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/settings/api-keys → Secret key (used only by the morning scan) |
 
-## 6. Sign in
+## 6. Connect Public Purchase by email
+
+CloudGovSI gets its own address, `bids@in.cloudonesoftware.com`, on a subdomain, so your main cloudonesoftware.com mailbox and its settings stay untouched.
+
+1. Open https://dash.cloudflare.com/?to=/:account/:zone/email/routing/settings and pick **cloudonesoftware.com**.
+2. Under **Subdomains**, click **Add subdomain**, enter `in`, and click **Add records and enable**.
+3. Open https://dash.cloudflare.com/?to=/:account/:zone/email/routing/routes and click **Create address**.
+4. Custom address: `bids@in.cloudonesoftware.com`
+5. Action: **Send to a Worker**. Destination: `cloudgovsi`. Click **Save**.
+6. Sign in to your Public Purchase vendor account yourself and set the email that receives bid notifications to `bids@in.cloudonesoftware.com`.
+   Or keep your own address there and add a rule in your mailbox that forwards mail from `publicpurchase.com` to `bids@in.cloudonesoftware.com`.
+
+CloudGovSI accepts mail only from Public Purchase or from `kmelie@cloudonesoftware.com` and `kennethmelie@gmail.com`, only when it passes SPF or DKIM, and only when it is a Public Purchase notice. Everything else is rejected. It never replies.
+
+## 7. Sign in
 
 1. Open your CloudGovSI address.
 2. Enter `kmelie@cloudonesoftware.com` or `kennethmelie@gmail.com`. Both are invited as owners.

@@ -1,13 +1,14 @@
 import { requireUser } from './auth';
 import { Db, enc } from './db';
-import { addOne, draft, extractRequirements, scan, scoreAndSave } from './pipeline';
+import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } from './pipeline';
+import { checkSender, emailSnapshot } from './sources/email';
 import { Env, HttpError, Opportunity, Source, SOURCES } from './types';
 
 const STAGES = ['new', 'qualify', 'write', 'ready', 'submitted', 'nobid', 'won', 'lost'];
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
-  if (url.pathname === '/api/config') return json({ supabaseUrl: env.SUPABASE_URL, supabaseKey: env.SUPABASE_PUBLISHABLE_KEY });
+  if (url.pathname === '/api/config') return json({ supabaseUrl: env.SUPABASE_URL, supabaseKey: env.SUPABASE_PUBLISHABLE_KEY, inbound: env.INBOUND_ADDRESS || '' });
 
   const me = await requireUser(req, env);
   const db = new Db(env, me);
@@ -101,14 +102,28 @@ export default {
     }
   },
 
-  /** Daily scan of all sources for the CloudOneSoftware workspace. */
+  /**
+   * Public Purchase bid emails, delivered by Cloudflare Email Routing to this Worker.
+   * Only Public Purchase or the owner's own addresses are accepted. Nothing is ever sent back.
+   */
+  async email(message: ForwardableEmailMessage, env: Env, _ctx: ExecutionContext) {
+    const check = checkSender(env, message.from, message.headers, message.rawSize);
+    if (!check.ok) { message.setReject(check.reason || 'Not accepted'); return; }
+    const { subject, snap, mentionsPublicPurchase } = await emailSnapshot(message.raw);
+    if (!mentionsPublicPurchase) { message.setReject('Only Public Purchase bid notices are accepted'); return; }
+    const db = new Db(env, 'service');
+    try { await ingestEmail(env, db, env.DEFAULT_WORKSPACE_ID, subject, snap); }
+    catch (e) { console.error('email ingest', e); }
+  },
+
+  /** Daily scan of SAM.gov and NJSTART for the CloudOneSoftware workspace. */
   async scheduled(_ev: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     const db = new Db(env, 'service');
     const ws = env.DEFAULT_WORKSPACE_ID;
     ctx.waitUntil((async () => {
       const [p] = await db.select('capture_profiles', `select=data&workspace_id=eq.${ws}`);
       const naics: string[] = Array.isArray(p?.data?.naics) ? p.data.naics : [];
-      await scan(env, db, ws, SOURCES, naics, '');
+      await scan(env, db, ws, ['SAM.gov', 'NJSTART'], naics, '');
     })());
   },
 };

@@ -41,7 +41,33 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
     return out;
   }
   if (source === 'NJSTART') return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids));
-  return fromPage(env, source, await snapshot(env, URLS.publicPurchaseSearch, keywords));
+  // Public Purchase hides bids behind its sign-in, so its bids arrive by email instead (see ingestEmail).
+  return [];
+}
+
+/** Saves listings for one source: new ones are scored, known ones left alone. */
+async function saveListings(env: Env, db: Db, ws: string, source: Source, listings: Listing[]) {
+  const opps = listings.map(l => toOpp(ws, source, l));
+  const ids = opps.map(o => enc(`"${o.id}"`)).join(',');
+  const known = ids ? await db.select('opportunities', `select=id,scored_at&workspace_id=eq.${ws}&id=in.(${ids})`) : [];
+  const scored = new Set(known.filter((k: any) => k.scored_at).map((k: any) => k.id));
+  const fresh = opps.filter(o => !scored.has(o.id));
+  if (fresh.length) await scoreAndSave(env, db, ws, fresh);
+  return { found: opps.length, fresh: fresh.length };
+}
+
+/** One Public Purchase bid email: read every bid in it, score the new ones, log the run. */
+export async function ingestEmail(env: Env, db: Db, ws: string, subject: string, snap: Snapshot) {
+  const [run] = await db.insert('scan_runs', { workspace_id: ws, source: 'Public Purchase', note: ('Email: ' + subject).slice(0, 300) });
+  try {
+    const r = await saveListings(env, db, ws, 'Public Purchase', await fromPage(env, 'Public Purchase', snap));
+    await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: r.found, new_count: r.fresh, status: 'done' });
+    await db.audit(ws, 'email', `Public Purchase email "${subject.slice(0, 120)}": ${r.found} bids, ${r.fresh} new`);
+    return r;
+  } catch (e: any) {
+    await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), status: 'failed', note: String(e?.message || e).slice(0, 300) });
+    throw e;
+  }
 }
 
 /** Scores a batch with Claude and writes the results. */
@@ -72,18 +98,13 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
 export async function scan(env: Env, db: Db, ws: string, sources: Source[], naics: string[], keywords: string) {
   const report: Record<string, string> = {};
   for (const source of sources) {
+    if (source === 'Public Purchase') { report[source] = 'Arrives by email; nothing to scan'; continue; }
     const [run] = await db.insert('scan_runs', { workspace_id: ws, source });
     try {
-      const listings = await readListings(env, source, naics, keywords);
-      const opps = listings.map(l => toOpp(ws, source, l));
-      const ids = opps.map(o => enc(`"${o.id}"`)).join(',');
-      const known = ids ? await db.select('opportunities', `select=id,scored_at&workspace_id=eq.${ws}&id=in.(${ids})`) : [];
-      const scored = new Set(known.filter((k: any) => k.scored_at).map((k: any) => k.id));
-      const fresh = opps.filter(o => !scored.has(o.id));
-      if (fresh.length) await scoreAndSave(env, db, ws, fresh);
-      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: opps.length, new_count: fresh.length, status: 'done' });
-      await db.audit(ws, 'scan', `${source}: ${opps.length} read, ${fresh.length} new`);
-      report[source] = `${opps.length} read, ${fresh.length} new`;
+      const r = await saveListings(env, db, ws, source, await readListings(env, source, naics, keywords));
+      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: r.found, new_count: r.fresh, status: 'done' });
+      await db.audit(ws, 'scan', `${source}: ${r.found} read, ${r.fresh} new`);
+      report[source] = `${r.found} read, ${r.fresh} new`;
     } catch (e: any) {
       const msg = String(e?.message || e).slice(0, 300);
       await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), status: 'failed', note: msg });

@@ -2,14 +2,14 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STAGES = [['new','New match','#579bfc'],['qualify','Qualifying','#a25ddc'],['write','Writing','#fdab3d'],['ready','Ready to submit','#00c875'],['submitted','Submitted','#037f4c'],['nobid','No bid','#c4c4c4'],['won','Won','#00c875'],['lost','Lost','#df2f4a']];
-const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local open bids from the public Public Purchase search. No login.' } };
+const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' } };
 const TABS = [['overview','Overview'],['eligibility','Eligibility'],['technical','Technical'],['forms','Forms & certifications'],['pricing','Pricing'],['pastPerformance','Past performance'],['personnel','Personnel'],['submission','Submission'],['matrix','Compliance matrix']];
 const ST = { met: ['Met','var(--green)'], gap: ['Gap','var(--red)'], open: ['Confirm','var(--orange)'] };
 const TITLES = { board: ['Pursuit board','Every opportunity from SAM.gov, NJSTART and Public Purchase, scored for CloudOneSoftware as prime.'], discover: ['Discover','Scan the three sources, or add one solicitation by link or pasted text.'], contract: ['Requirements','Every requirement of the selected contract, by area.'], submit: ['Submission','Claude fills the application and asks you for what only you know.'], profile: ['Capture profile','What Claude knows about the company when it scores and writes.'], ledger: ['Audit ledger','Hash-chained record of every scan, score, draft and submission.'] };
 
 let threshold = 85; try { threshold = +localStorage.getItem('cgsi-pwin') || 85; } catch (e) {}
 const S = { opps: {}, req: {}, drafts: {}, profile: null, ledger: [], runs: [], sel: null, view: 'board', tab: 'overview' };
-let sb = null, token = '';
+let sb = null, token = '', inbound = '';
 
 async function api(path, method = 'GET', body) {
   const r = await fetch('/api/' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
@@ -58,6 +58,10 @@ function renderSources() {
   $('#srcCards').innerHTML = Object.entries(SRC).map(([n, s]) => {
     const r = S.runs.find(x => x.source === n);
     const st = r ? (r.status === 'failed' ? 'Last scan failed: ' + (r.note || '') : r.status === 'running' ? 'Scanning…' : `${r.found ?? 0} read, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'Not scanned yet';
+    if (n === 'Public Purchase') {
+      const em = r ? (r.status === 'failed' ? 'Last email failed: ' + (r.note || '') : `Last email: ${r.found ?? 0} bids, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'No bid email received yet';
+      return `<div class="card" style="--cc:${s.c}"><h3>${esc(n)}</h3><p>${esc(s.desc)}</p><div class="st">${esc(em)}</div><div class="st">Bid emails go to <b>${esc(inbound || 'the address in setup')}</b></div>${inbound ? `<button class="ghost copy" data-copytext="${esc(inbound)}">Copy address</button>` : ''}</div>`;
+    }
     return `<div class="card" style="--cc:${s.c}"><h3>${esc(n)}</h3><p>${esc(s.desc)}</p><div class="st">${esc(st)}</div><button class="ghost scan1" data-s="${esc(n)}">Scan ${esc(n)}</button></div>`;
   }).join('');
   const codes = (S.profile && S.profile.naics) || ['541511'];
@@ -135,6 +139,7 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('.menu')) closeMenu();
   const r = e.target.closest('tr.row'); if (r) { S.sel = r.dataset.id; S.tab = 'overview'; go('contract'); return; }
   const t = e.target.closest('.tab'); if (t) { S.tab = t.dataset.t; renderContract(); return; }
+  const ct = e.target.closest('[data-copytext]'); if (ct) { try { await navigator.clipboard.writeText(ct.dataset.copytext); ct.textContent = 'Copied'; } catch (x) {} return; }
   const cp = e.target.closest('[data-copy]'); if (cp) { const v = document.querySelector(`.val[data-id="${CSS.escape(cp.dataset.copy)}"]`); try { await navigator.clipboard.writeText(v.value); cp.textContent = 'Copied'; } catch (x) { v.select(); } return; }
   const rs = e.target.closest('.rs'); if (rs) {
     const rq = S.req[S.sel]; const tabs = { ...rq.tabs }; tabs[rs.dataset.k] = tabs[rs.dataset.k].map(x => x.id === rs.dataset.i ? { ...x, status: x.status === 'met' ? 'gap' : x.status === 'gap' ? 'open' : 'met' } : x);
@@ -142,7 +147,7 @@ document.addEventListener('click', async e => {
   }
   const s1 = e.target.closest('.scan1'); if (s1) { busy(s1, 'Scanning…', async () => { const r = await api('scan', 'POST', { sources: [s1.dataset.s], naics: $$('#naicsBox input:checked').map(i => i.value), keywords: $('#kw').value.trim() }); $('#scanLog').textContent = Object.entries(r.report).map(([k, v]) => k + ': ' + v).join('\n'); await load(); }); return; }
   const id = e.target.id; const o = S.opps[S.sel];
-  if (id === 'scanAll') busy(e.target, 'Scanning all three…', async () => { $('#scanLog').textContent = 'Reading SAM.gov, NJSTART and Public Purchase. This can take a few minutes.'; const r = await api('scan', 'POST', { naics: $$('#naicsBox input:checked').map(i => i.value), keywords: $('#kw').value.trim() }); $('#scanLog').textContent = Object.entries(r.report).map(([k, v]) => k + ': ' + v).join('\n') + `\nMatches at or above ${threshold}% are on the board.`; await load(); });
+  if (id === 'scanAll') busy(e.target, 'Scanning all three…', async () => { $('#scanLog').textContent = 'Reading SAM.gov and NJSTART. Public Purchase bids arrive by email. This can take a few minutes.'; const r = await api('scan', 'POST', { naics: $$('#naicsBox input:checked').map(i => i.value), keywords: $('#kw').value.trim() }); $('#scanLog').textContent = Object.entries(r.report).map(([k, v]) => k + ': ' + v).join('\n') + `\nMatches at or above ${threshold}% are on the board.`; await load(); });
   if (id === 'addBtn') busy(e.target, 'Reading…', async () => { await api('add', 'POST', { url: $('#addUrl').value.trim(), text: $('#addTxt').value.trim(), source: $('#addSrc').value }); $('#scanLog').textContent = 'Added and scored. It is on the board.'; $('#addUrl').value = ''; $('#addTxt').value = ''; await load(); });
   if (id === 'rescore') busy(e.target, 'Scoring…', async () => { await api('score', 'POST', {}); await load(); });
   if (id === 'exReq' && o) busy(e.target, 'Claude is reading the solicitation…', async () => { await api('requirements/' + encodeURIComponent(o.id), 'POST'); await load(); });
@@ -173,7 +178,7 @@ $('#signin').addEventListener('submit', async e => {
 
 (async () => {
   const cfg = await fetch('/api/config').then(r => r.json());
-  sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); inbound = cfg.inbound || '';
   sb.auth.onAuthStateChange((_ev, session) => { const t = session ? session.access_token : ''; const was = token; token = t; if (t && !was) showApp(); if (!t) showGate(); });
   const { data } = await sb.auth.getSession();
   token = data.session ? data.session.access_token : '';

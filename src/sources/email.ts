@@ -1,0 +1,53 @@
+import PostalMime from 'postal-mime';
+import { Env } from '../types';
+import type { Snapshot } from './browser';
+
+const MAX_BYTES = 5 * 1024 * 1024;
+
+const stripTags = (h: string) =>
+  h.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+
+export interface InboundCheck { ok: boolean; reason?: string }
+
+/**
+ * Accepts mail only from Public Purchase itself or from the owner's own
+ * addresses (forwarding), and only when the sender passed SPF or DKIM.
+ */
+export function checkSender(env: Env, from: string, headers: Headers, size: number): InboundCheck {
+  if (size > MAX_BYTES) return { ok: false, reason: 'Message too large' };
+  const addr = from.toLowerCase().trim();
+  const domain = addr.split('@')[1] || '';
+  const owners = (env.INBOUND_OWNER_ADDRESSES || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  const fromPublicPurchase = domain === 'publicpurchase.com' || domain.endsWith('.publicpurchase.com');
+  if (!fromPublicPurchase && !owners.includes(addr)) return { ok: false, reason: 'Sender not accepted' };
+  const auth = (headers.get('authentication-results') || headers.get('arc-authentication-results') || '').toLowerCase();
+  if (auth && !/dkim=pass|spf=pass/.test(auth)) return { ok: false, reason: 'Sender failed SPF and DKIM' };
+  return { ok: true };
+}
+
+/** Turns one inbound email into page-like text plus the links it contains. */
+export async function emailSnapshot(raw: ReadableStream): Promise<{ subject: string; snap: Snapshot; mentionsPublicPurchase: boolean }> {
+  const mail = await PostalMime.parse(raw);
+  const html = mail.html || '';
+  const links: { t: string; h: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const h = m[1].replace(/&amp;/g, '&').trim();
+    const t = stripTags(m[2]).slice(0, 160);
+    if (!/^https:\/\//i.test(h) || !t || seen.has(h)) continue;
+    seen.add(h);
+    links.push({ t, h });
+    if (links.length >= 400) break;
+  }
+  const text = (mail.text && mail.text.trim()) || stripTags(html);
+  for (const m of text.matchAll(/https:\/\/[^\s<>"')]+/g)) {
+    if (!seen.has(m[0]) && links.length < 400) { seen.add(m[0]); links.push({ t: m[0], h: m[0] }); }
+  }
+  const subject = mail.subject || '';
+  const mentionsPublicPurchase = /public ?purchase/i.test(subject + ' ' + text) || links.some(l => /publicpurchase\.com/i.test(l.h));
+  return { subject, snap: { text: `Subject: ${subject}\n\n${text}`, links }, mentionsPublicPurchase };
+}

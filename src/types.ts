@@ -9,6 +9,8 @@ export interface Env {
   CLAUDE_MODEL_FAST: string;
   CLAUDE_MODEL_DEEP: string;
   DEFAULT_WORKSPACE_ID: string;
+  INBOUND_ADDRESS?: string;
+  INBOUND_OWNER_ADDRESSES?: string;
 }
 
 export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase';
