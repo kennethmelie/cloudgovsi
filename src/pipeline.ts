@@ -1,0 +1,133 @@
+import { claudeJSON } from './claude';
+import { Db, enc } from './db';
+import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './prompts';
+import { njstartOpenBids, pageText, publicPurchaseBids } from './sources/browser';
+import { samDescription, searchSam } from './sources/sam';
+import { Env, HttpError, Listing, Opportunity, Source } from './types';
+
+export const slug = (s: string) => (s || 'x').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'opp';
+const isoDate = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
+
+export async function profileOf(db: Db, ws: string) {
+  const rows = await db.select('capture_profiles', `select=data&workspace_id=eq.${ws}`);
+  return rows[0]?.data || {};
+}
+
+function toOpp(ws: string, source: Source, l: Listing): Opportunity {
+  return {
+    workspace_id: ws, id: slug(source + '-' + (l.number || l.title)), source,
+    title: String(l.title).slice(0, 500), number: l.number || null, agency: l.agency || null,
+    due: isoDate(l.due), url: l.url && /^https:\/\//.test(l.url) ? l.url : null,
+    summary: l.summary || null, naics: l.naics || null, set_aside: l.setAside || null,
+    type: l.type || null, detail: l.detail ? l.detail.slice(0, 60000) : null,
+  };
+}
+
+async function readListings(env: Env, source: Source, naics: string[], keywords: string): Promise<Listing[]> {
+  if (source === 'SAM.gov') return searchSam(env, naics, keywords);
+  const text = source === 'NJSTART' ? await njstartOpenBids(env) : await publicPurchaseBids(env);
+  const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(text, source));
+  return (Array.isArray(items) ? items : []).filter(i => i && i.title);
+}
+
+/** Scores a batch with Claude and writes the results. */
+export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportunity[]) {
+  const profile = await profileOf(db, ws);
+  for (let i = 0; i < opps.length; i += 12) {
+    const batch = opps.slice(i, i + 12);
+    const res = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, scorePrompt(profile, batch));
+    const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));
+    const rows = batch.map(o => {
+      const r = by.get(o.id);
+      if (!r) return o;
+      return {
+        ...o,
+        pwin: Math.max(0, Math.min(100, Math.round(Number(r.pwin) || 0))),
+        requires_subcontracting: !!r.requiresSubcontracting,
+        set_aside_ok: r.setAsideOk !== false,
+        reasons: (r.reasons || []).map(String).slice(0, 3),
+        gaps: (r.gaps || []).map(String).slice(0, 3),
+        scored_at: new Date().toISOString(),
+      };
+    });
+    await db.upsert('opportunities', rows, 'workspace_id,id');
+  }
+  await db.audit(ws, 'score', `${opps.length} opportunities scored`);
+}
+
+export async function scan(env: Env, db: Db, ws: string, sources: Source[], naics: string[], keywords: string) {
+  const report: Record<string, string> = {};
+  for (const source of sources) {
+    const [run] = await db.insert('scan_runs', { workspace_id: ws, source });
+    try {
+      const listings = await readListings(env, source, naics, keywords);
+      const opps = listings.map(l => toOpp(ws, source, l));
+      const ids = opps.map(o => enc(`"${o.id}"`)).join(',');
+      const known = ids ? await db.select('opportunities', `select=id,scored_at&workspace_id=eq.${ws}&id=in.(${ids})`) : [];
+      const scored = new Set(known.filter((k: any) => k.scored_at).map((k: any) => k.id));
+      const fresh = opps.filter(o => !scored.has(o.id));
+      if (fresh.length) await scoreAndSave(env, db, ws, fresh);
+      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: opps.length, new_count: fresh.length, status: 'done' });
+      await db.audit(ws, 'scan', `${source}: ${opps.length} read, ${fresh.length} new`);
+      report[source] = `${opps.length} read, ${fresh.length} new`;
+    } catch (e: any) {
+      const msg = String(e?.message || e).slice(0, 300);
+      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), status: 'failed', note: msg });
+      report[source] = 'Failed: ' + msg;
+    }
+  }
+  return report;
+}
+
+/** Adds one solicitation from a link or pasted text, then scores it. */
+export async function addOne(env: Env, db: Db, ws: string, source: Source, url: string, text: string) {
+  let body = text;
+  if (!body && url) {
+    if (!/^https:\/\//.test(url)) throw new HttpError(400, 'Use an https link.');
+    body = await pageText(env, url);
+  }
+  if (!body) throw new HttpError(400, 'Give a link or paste the text.');
+  const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(body, source));
+  if (!Array.isArray(items) || !items.length) throw new HttpError(422, 'No opportunity found in that text.');
+  const opps = items.map(l => toOpp(ws, source, { ...l, url: l.url || url, detail: items.length === 1 ? body : l.detail }));
+  await scoreAndSave(env, db, ws, opps);
+  return opps.map(o => o.id);
+}
+
+async function oppOf(db: Db, ws: string, id: string): Promise<Opportunity> {
+  const rows = await db.select<Opportunity>('opportunities', `select=*&workspace_id=eq.${ws}&id=eq.${enc(id)}`);
+  if (!rows.length) throw new HttpError(404, 'Opportunity not found.');
+  return rows[0];
+}
+
+const TAB_KEYS = ['eligibility', 'technical', 'forms', 'pricing', 'pastPerformance', 'personnel', 'submission'];
+
+export async function extractRequirements(env: Env, db: Db, ws: string, id: string) {
+  const o = await oppOf(db, ws, id);
+  let detail = o.detail || '';
+  if (o.source === 'SAM.gov' && /^https:\/\/api\.sam\.gov\//.test(detail)) detail = await samDescription(env, detail);
+  if ((!detail || detail.length < 400) && o.url) { try { detail = await pageText(env, o.url); } catch { /* keep summary */ } }
+  const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, requirementsPrompt(o, detail, await profileOf(db, ws)), 12000);
+  const tabs: Record<string, any[]> = {};
+  for (const k of TAB_KEYS) {
+    tabs[k] = (r[k] || []).map((x: any, i: number) => ({ id: k + i, text: String(x.text || ''), mandatory: x.mandatory !== false, ref: String(x.ref || ''), status: x.met === 'yes' ? 'met' : x.met === 'no' ? 'gap' : 'open' }));
+  }
+  await db.upsert('requirements', { workspace_id: ws, opportunity_id: id, overview: r.overview || {}, tabs, extracted_at: new Date().toISOString() }, 'workspace_id,opportunity_id');
+  if (o.stage === 'new') await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'qualify' });
+  await db.audit(ws, 'requirements', id);
+}
+
+export async function draft(env: Env, db: Db, ws: string, id: string, answers: Record<string, string>) {
+  const o = await oppOf(db, ws, id);
+  const [req] = await db.select('requirements', `select=*&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
+  if (!req) throw new HttpError(409, 'Extract the requirements first.');
+  const [prev] = await db.select('drafts', `select=*&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
+  const merged = { ...(prev?.answers || {}), ...answers };
+  const reqs = Object.entries(req.tabs || {}).flatMap(([k, v]: [string, any]) => v.map((x: any) => ({ tab: k, text: x.text, mandatory: x.mandatory })));
+  const existing = (prev?.fields || []).map((f: any) => ({ id: f.id, label: f.label, value: f.value }));
+  const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, draftPrompt(o, req.overview, reqs, await profileOf(db, ws), merged, existing), 16000);
+  const fields = (r.fields || []).map((f: any) => ({ id: slug(f.id || f.label), section: String(f.section || 'Other'), label: String(f.label || ''), value: String(f.value || ''), needsInput: !!f.needsInput, question: String(f.question || '') }));
+  await db.upsert('drafts', { workspace_id: ws, opportunity_id: id, fields, answers: merged, drafted_at: new Date().toISOString() }, 'workspace_id,opportunity_id');
+  if (['new', 'qualify'].includes(o.stage || 'new')) await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'write' });
+  await db.audit(ws, 'draft', `${id}: ${fields.length} fields`);
+}

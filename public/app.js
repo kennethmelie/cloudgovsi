@@ -1,0 +1,182 @@
+(() => {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const STAGES = [['new','New match','#579bfc'],['qualify','Qualifying','#a25ddc'],['write','Writing','#fdab3d'],['ready','Ready to submit','#00c875'],['submitted','Submitted','#037f4c'],['nobid','No bid','#c4c4c4'],['won','Won','#00c875'],['lost','Lost','#df2f4a']];
+const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the official SAM.gov API, active only.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bid solicitations, public search.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids, read with the company sign-in stored in Cloudflare.' } };
+const TABS = [['overview','Overview'],['eligibility','Eligibility'],['technical','Technical'],['forms','Forms & certifications'],['pricing','Pricing'],['pastPerformance','Past performance'],['personnel','Personnel'],['submission','Submission'],['matrix','Compliance matrix']];
+const ST = { met: ['Met','var(--green)'], gap: ['Gap','var(--red)'], open: ['Confirm','var(--orange)'] };
+const TITLES = { board: ['Pursuit board','Every opportunity from SAM.gov, NJSTART and Public Purchase, scored for CloudOneSoftware as prime.'], discover: ['Discover','Scan the three sources, or add one solicitation by link or pasted text.'], contract: ['Requirements','Every requirement of the selected contract, by area.'], submit: ['Submission','Claude fills the application and asks you for what only you know.'], profile: ['Capture profile','What Claude knows about the company when it scores and writes.'], ledger: ['Audit ledger','Hash-chained record of every scan, score, draft and submission.'] };
+
+let threshold = 85; try { threshold = +localStorage.getItem('cgsi-pwin') || 85; } catch (e) {}
+const S = { opps: {}, req: {}, drafts: {}, profile: null, ledger: [], runs: [], sel: null, view: 'board', tab: 'overview' };
+let sb = null, token = '';
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch('/api/' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { await sb.auth.signOut(); showGate(); }
+  if (!r.ok) throw new Error(j.error || 'Request failed');
+  return j;
+}
+async function load() {
+  const d = await api('state');
+  S.opps = {}; d.opportunities.forEach(o => S.opps[o.id] = o);
+  S.req = {}; d.requirements.forEach(r => S.req[r.opportunity_id] = r);
+  S.drafts = {}; d.drafts.forEach(r => S.drafts[r.opportunity_id] = r);
+  S.profile = d.profile; S.ledger = d.ledger; S.runs = d.runs;
+  $('#whoEmail').textContent = d.email || '';
+  render();
+}
+async function busy(btn, label, fn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try { await fn(); } catch (e) { note(e.message); } finally { btn.disabled = false; btn.textContent = old; }
+}
+function note(t) { const n = $('#note'); n.hidden = !t; n.textContent = t || ''; if (t && S.view !== 'board') { const l = $('#scanLog'); if (S.view === 'discover') l.textContent = t; else alertInline(t); } }
+function alertInline(t) { const m = $('#reqMsg') || $('#subMsg') || $('#profMsg'); if (m) m.textContent = t; }
+
+const stage = k => STAGES.find(s => s[0] === k) || STAGES[0];
+const pcol = p => p >= threshold ? 'var(--green)' : p >= 70 ? 'var(--orange)' : 'var(--red)';
+const isMatch = o => o.scored_at && o.pwin >= threshold && !o.requires_subcontracting;
+const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
+
+function renderBoard() {
+  const all = Object.values(S.opps); const only = $('#onlyMatch').checked;
+  const show = all.filter(o => !only || isMatch(o) || ['write','ready','submitted','won'].includes(o.stage));
+  $('#ctBoard').textContent = all.filter(isMatch).length || '';
+  if (!all.length) { $('#board').innerHTML = '<div class="empty"><b>No opportunities yet.</b><br>Run a scan from Discover, or add a solicitation link.</div>'; return; }
+  const row = o => { const s = stage(o.stage); return `<tr class="row" data-id="${esc(o.id)}" style="--gc:${s[2]}"><td data-l="Opportunity" class="nm">${esc(o.title)}<small>${esc(o.number || '')} · ${esc(o.agency || '')}</small></td><td data-l="Source" class="cell"><span class="pill" style="background:${(SRC[o.source] || {}).c || '#c4c4c4'}">${esc(o.source)}</span></td><td data-l="Due" class="nowrap">${esc(o.due || '—')}</td><td data-l="pWin">${o.scored_at ? `<div class="pw"><span><i style="width:${o.pwin}%;background:${pcol(o.pwin)}"></i></span><b>${o.pwin}%</b></div>` : '<span style="color:var(--mute)">Not scored</span>'}</td><td data-l="Prime only" class="cell"><span class="pill" style="background:${!o.scored_at ? '#c4c4c4' : o.requires_subcontracting ? 'var(--red)' : 'var(--green)'}">${!o.scored_at ? '—' : o.requires_subcontracting ? 'Needs subs' : 'Self-perform'}</span></td><td data-l="Status" class="cell"><button class="pill stg" data-id="${esc(o.id)}" style="background:${s[2]}">${s[1]}</button></td></tr>`; };
+  let h = '';
+  for (const s of STAGES) {
+    const g = show.filter(o => (o.stage || 'new') === s[0]).sort((a, b) => (b.pwin || 0) - (a.pwin || 0));
+    if (!g.length) continue;
+    h += `<div class="group"><h3 class="gh" style="color:${s[2]}">${s[1]}<small>${g.length} item${g.length > 1 ? 's' : ''}</small></h3><div class="scroll"><table class="stack"><thead><tr><th>Opportunity</th><th>Source</th><th>Due</th><th>pWin</th><th>Prime only</th><th>Status</th></tr></thead><tbody>${g.map(row).join('')}</tbody></table></div></div>`;
+  }
+  const hidden = all.length - show.length;
+  $('#board').innerHTML = (h || `<div class="empty"><b>Nothing meets ${threshold}% as prime yet.</b><br>Lower the bar, or scan for more.</div>`) + (hidden ? `<p style="color:var(--mute)">${hidden} more below ${threshold}% or needing subcontractors are hidden.</p>` : '');
+}
+function renderSources() {
+  $('#srcCards').innerHTML = Object.entries(SRC).map(([n, s]) => {
+    const r = S.runs.find(x => x.source === n);
+    const st = r ? (r.status === 'failed' ? 'Last scan failed: ' + (r.note || '') : r.status === 'running' ? 'Scanning…' : `${r.found ?? 0} read, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'Not scanned yet';
+    return `<div class="card" style="--cc:${s.c}"><h3>${esc(n)}</h3><p>${esc(s.desc)}</p><div class="st">${esc(st)}</div><button class="ghost scan1" data-s="${esc(n)}">Scan ${esc(n)}</button></div>`;
+  }).join('');
+  const codes = (S.profile && S.profile.naics) || ['541511'];
+  const box = $('#naicsBox'); if (!box.children.length) box.innerHTML = codes.map(c => `<label class="chk"><input type="checkbox" value="${esc(c)}" checked>${esc(c)}</label>`).join('');
+}
+const pick = () => '<div class="empty">Pick an opportunity on the board first.</div>';
+const pillFor = (x, k) => `<button class="pill rs" data-k="${k}" data-i="${esc(x.id)}" style="background:${ST[x.status][1]}">${ST[x.status][0]}</button>`;
+function renderContract() {
+  const o = S.opps[S.sel]; if (!o) { $('#contract').innerHTML = pick(); return; }
+  const rq = S.req[o.id] || {}; const ov = rq.overview || {}; const tabs = rq.tabs;
+  const verdict = !o.scored_at ? 'Not scored' : o.requires_subcontracting ? 'Needs subcontractors' : o.pwin >= threshold ? 'Bid as prime' : 'Below your bar';
+  let h = `<div class="hero"><div><h2>${esc(o.title)}</h2><div class="meta"><span>${esc(o.number || '')}</span><span>${esc(o.agency || '')}</span><span>Due ${esc(o.due || ov.due || '—')}</span><span>${esc(o.source)}</span>${safeUrl(o.url) ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">Open listing</a>` : ''}</div></div><div class="big" style="color:${o.scored_at ? pcol(o.pwin) : 'var(--mute)'}">${o.scored_at ? o.pwin + '%' : '—'}<small>${esc(verdict)}</small></div></div>`;
+  h += `<div class="why"><div><h4>Why it fits</h4><ul>${(o.reasons || []).map(r => `<li>${esc(r)}</li>`).join('') || '<li>Score it to see reasons</li>'}</ul></div><div><h4>Gaps and risks</h4><ul>${(o.gaps || []).map(r => `<li>${esc(r)}</li>`).join('') || '<li>None listed</li>'}</ul></div></div>`;
+  h += `<div class="bar"><button class="pri" id="exReq">${tabs ? 'Re-read requirements' : 'Extract all requirements'}</button><button class="ghost" data-go="submit">Go to submission</button><span class="grow"></span><span id="reqMsg" style="color:var(--mute)"></span></div>`;
+  if (tabs) {
+    const cnt = k => k === 'overview' ? '' : k === 'matrix' ? Object.values(tabs).flat().length : (tabs[k] || []).length;
+    h += `<div class="tabs" role="tablist">${TABS.map(([k, l]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-t="${k}" role="tab">${l}<em>${cnt(k)}</em></button>`).join('')}</div>`;
+    if (S.tab === 'overview') h += `<div class="grid2">${[['Scope','scope'],['Value','value'],['Period','period'],['Place of performance','place'],['Contact','contact'],['Questions due','questionsDue'],['Response due','due'],['How to submit','method']].map(([l, k]) => `<div class="field"><label>${l}</label><div>${esc(ov[k] || 'Not stated')}</div></div>`).join('')}</div>`;
+    else if (S.tab === 'matrix') h += `<div class="scroll"><table class="stack"><thead><tr><th>Requirement</th><th>Area</th><th>Ref</th><th>Mandatory</th><th>Status</th></tr></thead><tbody>${TABS.slice(1, 8).flatMap(([k, l]) => (tabs[k] || []).map(x => `<tr><td data-l="Requirement">${esc(x.text)}</td><td data-l="Area">${l}</td><td data-l="Ref">${esc(x.ref)}</td><td data-l="Mandatory">${x.mandatory ? 'Yes' : 'No'}</td><td data-l="Status" class="cell">${pillFor(x, k)}</td></tr>`)).join('')}</tbody></table></div>`;
+    else { const list = tabs[S.tab] || []; h += list.length ? list.map(x => `<div class="req"><div>${esc(x.text)}<small>${x.mandatory ? 'Mandatory · ' : ''}${esc(x.ref)}</small></div>${pillFor(x, S.tab)}</div>`).join('') : '<div class="empty">Nothing listed for this area.</div>'; }
+  }
+  $('#contract').innerHTML = h;
+}
+function renderSubmit() {
+  const o = S.opps[S.sel]; if (!o) { $('#submit').innerHTML = pick(); return; }
+  const rq = S.req[o.id]; const d = S.drafts[o.id] || {}; const f = d.fields || []; const need = f.filter(x => x.needsInput);
+  const portal = (rq && rq.overview && safeUrl(rq.overview.portalUrl)) || (o.source === 'NJSTART' ? 'https://www.njstart.gov' : o.source === 'Public Purchase' ? 'https://www.publicpurchase.com' : 'https://sam.gov');
+  const stepIdx = o.stage === 'submitted' ? 6 : !rq ? 0 : !f.length ? 1 : need.length ? 2 : d.packaged_at ? 5 : 3;
+  const names = ['Requirements','Claude drafts','Your input','Review','Package','Portal & submit'];
+  let h = `<div class="hero"><div><h2>${esc(o.title)}</h2><div class="meta"><span>${esc(o.number || '')}</span><span>Due ${esc(o.due || '—')}</span><span>${f.length} fields · ${need.length} need you</span></div></div></div>`;
+  h += `<div class="steps">${names.map((n, i) => `<div class="step ${i < stepIdx ? 'done' : i === stepIdx ? 'cur' : ''}">${i + 1}. ${n}</div>`).join('')}</div>`;
+  if (!rq) { $('#submit').innerHTML = h + '<div class="empty">Extract the requirements first.<br><br><button class="pri" data-go="contract">Open requirements</button></div>'; return; }
+  h += `<div class="bar"><button class="pri" id="draft">${f.length ? 'Re-draft with my answers' : 'Have Claude fill the application'}</button><button class="ghost" id="saveDraft" ${f.length ? '' : 'disabled'}>Save edits</button><button class="ghost" id="pkg" ${f.length ? '' : 'disabled'}>Download package</button><span class="grow"></span><span id="subMsg" style="color:var(--mute)"></span></div>`;
+  if (need.length) h += `<div class="banner">${need.length} item${need.length > 1 ? 's' : ''} need information only you have. Answer below, then re-draft.</div>`;
+  for (const s of [...new Set(f.map(x => x.section))]) {
+    h += `<h3 class="gh">${esc(s)}</h3>`;
+    for (const x of f.filter(y => y.section === s)) h += `<div class="fld ${x.needsInput ? 'need' : ''}"><h4>${esc(x.label)}${x.needsInput ? '<span class="pill" style="background:var(--orange);min-width:0;height:24px">Needs you</span>' : ''}<button class="ghost copy" data-copy="${esc(x.id)}">Copy</button></h4>${x.needsInput && x.question ? `<div class="q">${esc(x.question)}</div><input class="ans" data-id="${esc(x.id)}" placeholder="Your answer" value="${esc((d.answers || {})[x.id] || '')}" style="margin-bottom:8px">` : ''}<textarea class="val" data-id="${esc(x.id)}">${esc(x.value)}</textarea></div>`;
+  }
+  h += `<div class="fld"><h4>Final step: you submit</h4><p style="margin:0 0 8px;color:var(--mute)">Open the portal, paste each field with its Copy button, attach the package, and press submit yourself. CloudGovSI never submits for you.</p><div class="bar"><a class="pill" style="background:var(--blue);text-decoration:none" href="${esc(portal)}" target="_blank" rel="noopener">Open the portal</a></div><div class="grid2"><input id="conf" placeholder="Portal confirmation number"><label class="chk"><input type="checkbox" id="iSub"> I pressed submit on the portal myself</label></div><button class="pri" id="markSub" style="margin-top:8px">Record as submitted</button></div>`;
+  $('#submit').innerHTML = h;
+}
+function renderProfile() {
+  const p = S.profile || {};
+  const F = [['legalName','Legal name'],['dba','Doing business as'],['uei','UEI'],['cage','CAGE code'],['address','Mailing address'],['state','State of formation'],['founded','Year founded'],['contact','Primary contact'],['sizeStatus','SBA size / socioeconomic status'],['njSbe','NJ SBE / M/WBE registration'],['registrations','Registrations'],['partners','Partner statuses'],['certifications','Certifications'],['naics','NAICS codes (comma separated)']];
+  const T = [['capabilities','Capabilities statement'],['pastPerformance','Past performance (one per paragraph: client, scope, value, dates, contact)'],['personnel','Key personnel']];
+  $('#profile').innerHTML = `<div class="grid2">${F.map(([k, l]) => `<div class="field"><label for="p_${k}">${l}</label><input id="p_${k}" value="${esc(Array.isArray(p[k]) ? p[k].join(', ') : p[k] || '')}"></div>`).join('')}</div>${T.map(([k, l]) => `<div class="field"><label for="p_${k}">${l}</label><textarea id="p_${k}" rows="6">${esc(p[k] || '')}</textarea></div>`).join('')}<button class="pri" id="saveProf">Save profile</button> <span id="profMsg" style="color:var(--mute)"></span>`;
+}
+function renderLedger() { $('#ledger').innerHTML = S.ledger.length ? S.ledger.map(e => `<div class="led"><div>${esc(new Date(e.at).toLocaleString())}<br><b>${esc(e.action)}</b></div><div>${esc(e.detail)}<br><code>${esc(e.hash)}</code></div></div>`).join('') : '<div class="empty">No actions recorded yet.</div>'; }
+function render() {
+  const v = S.view;
+  $$('.view').forEach(e => e.hidden = e.id !== 'v-' + v);
+  $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#vt').textContent = TITLES[v][0]; $('#vs').textContent = TITLES[v][1];
+  renderBoard();
+  if (v === 'discover') renderSources();
+  if (v === 'contract') renderContract();
+  if (v === 'submit') renderSubmit();
+  if (v === 'ledger') renderLedger();
+}
+function go(v) { S.view = v; if (v === 'profile') renderProfile(); render(); document.querySelector('main').scrollTop = 0; }
+
+function collectFields(o) {
+  const d = S.drafts[o.id]; if (!d) return null;
+  return (d.fields || []).map(f => { const t = document.querySelector(`.val[data-id="${CSS.escape(f.id)}"]`); return t && t.value !== f.value ? { ...f, value: t.value, needsInput: f.needsInput && /\[NEEDED/.test(t.value) } : f; });
+}
+function collectAnswers(o) { const a = { ...((S.drafts[o.id] || {}).answers || {}) }; $$('.ans').forEach(i => { if (i.value.trim()) a[i.dataset.id] = i.value.trim(); }); return a; }
+function openMenu(btn) { closeMenu(); const r = btn.getBoundingClientRect(); const m = document.createElement('div'); m.className = 'menu'; m.style.top = Math.min(r.bottom + 4, innerHeight - 360) + 'px'; m.style.left = Math.max(8, Math.min(r.left, innerWidth - 170)) + 'px'; m.innerHTML = STAGES.filter(s => s[0] !== 'submitted').map(s => `<button class="pill" data-id="${esc(btn.dataset.id)}" data-s="${s[0]}" style="background:${s[2]}">${s[1]}</button>`).join(''); document.body.append(m); }
+function closeMenu() { $$('.menu').forEach(m => m.remove()); }
+
+$('#rail').addEventListener('click', e => { const b = e.target.closest('.nav'); if (b) go(b.dataset.v); });
+document.addEventListener('click', async e => {
+  const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+  const st = e.target.closest('.stg'); if (st) { e.stopPropagation(); openMenu(st); return; }
+  const m = e.target.closest('.menu button'); if (m) { closeMenu(); try { await api('opps/' + encodeURIComponent(m.dataset.id), 'PATCH', { stage: m.dataset.s }); await load(); } catch (err) { note(err.message); } return; }
+  if (!e.target.closest('.menu')) closeMenu();
+  const r = e.target.closest('tr.row'); if (r) { S.sel = r.dataset.id; S.tab = 'overview'; go('contract'); return; }
+  const t = e.target.closest('.tab'); if (t) { S.tab = t.dataset.t; renderContract(); return; }
+  const cp = e.target.closest('[data-copy]'); if (cp) { const v = document.querySelector(`.val[data-id="${CSS.escape(cp.dataset.copy)}"]`); try { await navigator.clipboard.writeText(v.value); cp.textContent = 'Copied'; } catch (x) { v.select(); } return; }
+  const rs = e.target.closest('.rs'); if (rs) {
+    const rq = S.req[S.sel]; const tabs = { ...rq.tabs }; tabs[rs.dataset.k] = tabs[rs.dataset.k].map(x => x.id === rs.dataset.i ? { ...x, status: x.status === 'met' ? 'gap' : x.status === 'gap' ? 'open' : 'met' } : x);
+    rq.tabs = tabs; renderContract(); api('requirements/' + encodeURIComponent(S.sel), 'PUT', { tabs }).catch(err => note(err.message)); return;
+  }
+  const s1 = e.target.closest('.scan1'); if (s1) { busy(s1, 'Scanning…', async () => { const r = await api('scan', 'POST', { sources: [s1.dataset.s], naics: $$('#naicsBox input:checked').map(i => i.value), keywords: $('#kw').value.trim() }); $('#scanLog').textContent = Object.entries(r.report).map(([k, v]) => k + ': ' + v).join('\n'); await load(); }); return; }
+  const id = e.target.id; const o = S.opps[S.sel];
+  if (id === 'scanAll') busy(e.target, 'Scanning all three…', async () => { $('#scanLog').textContent = 'Reading SAM.gov, NJSTART and Public Purchase. This can take a few minutes.'; const r = await api('scan', 'POST', { naics: $$('#naicsBox input:checked').map(i => i.value), keywords: $('#kw').value.trim() }); $('#scanLog').textContent = Object.entries(r.report).map(([k, v]) => k + ': ' + v).join('\n') + `\nMatches at or above ${threshold}% are on the board.`; await load(); });
+  if (id === 'addBtn') busy(e.target, 'Reading…', async () => { await api('add', 'POST', { url: $('#addUrl').value.trim(), text: $('#addTxt').value.trim(), source: $('#addSrc').value }); $('#scanLog').textContent = 'Added and scored. It is on the board.'; $('#addUrl').value = ''; $('#addTxt').value = ''; await load(); });
+  if (id === 'rescore') busy(e.target, 'Scoring…', async () => { await api('score', 'POST', {}); await load(); });
+  if (id === 'exReq' && o) busy(e.target, 'Claude is reading the solicitation…', async () => { await api('requirements/' + encodeURIComponent(o.id), 'POST'); await load(); });
+  if (id === 'draft' && o) busy(e.target, 'Claude is filling the application…', async () => { const fields = collectFields(o); if (fields) await api('draft/' + encodeURIComponent(o.id), 'PUT', { fields }); await api('draft/' + encodeURIComponent(o.id), 'POST', { answers: collectAnswers(o) }); await load(); });
+  if (id === 'saveDraft' && o) busy(e.target, 'Saving…', async () => { await api('draft/' + encodeURIComponent(o.id), 'PUT', { fields: collectFields(o), answers: collectAnswers(o) }); await load(); });
+  if (id === 'pkg' && o) busy(e.target, 'Packaging…', async () => {
+    const fields = collectFields(o); const rq = S.req[o.id] || {};
+    const md = `# ${o.title}\n${o.number || ''} · ${o.agency || ''} · Due ${o.due || ''}\nPrepared for ${(S.profile || {}).legalName || 'CloudOneSoftware'} as prime, no subcontractors\n\n` + [...new Set(fields.map(f => f.section))].map(s => `## ${s}\n\n` + fields.filter(f => f.section === s).map(f => `### ${f.label}\n\n${f.value}\n`).join('\n')).join('\n') + `\n## Compliance matrix\n\n| Requirement | Ref | Status |\n|---|---|---|\n` + Object.values(rq.tabs || {}).flat().map(x => `| ${x.text.replace(/\|/g, '/')} | ${x.ref.replace(/\|/g, '/')} | ${ST[x.status][0]} |`).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); a.download = (o.number || o.title).replace(/[^A-Za-z0-9]+/g, '-').slice(0, 60) + '-response.md'; a.click();
+    await api('draft/' + encodeURIComponent(o.id), 'PUT', { fields, packaged: true }); await load();
+  });
+  if (id === 'markSub' && o) { if (!$('#iSub').checked) { $('#subMsg').textContent = 'Tick the box once you have pressed submit on the portal.'; return; } busy(e.target, 'Recording…', async () => { await api('opps/' + encodeURIComponent(o.id), 'PATCH', { stage: 'submitted', attest: true, confirmation: $('#conf').value.trim() }); await load(); }); }
+  if (id === 'saveProf') busy(e.target, 'Saving…', async () => { const p = { ...(S.profile || {}) }; $$('#profile input,#profile textarea').forEach(i => { const k = i.id.slice(2); p[k] = k === 'naics' ? i.value.split(/[,\s]+/).filter(Boolean) : i.value; }); await api('profile', 'PUT', p); await load(); renderProfile(); $('#profMsg').textContent = 'Saved.'; });
+  if (id === 'verify') busy(e.target, 'Checking…', async () => { const r = await api('verify'); $('#ledState').textContent = r.intact ? `Chain intact: ${r.entries} entries verified.` : `Chain broken at entry ${r.first_bad}.`; });
+  if (id === 'signout') { await sb.auth.signOut(); showGate(); }
+});
+$('#pwin').value = threshold; $('#pwinOut').textContent = threshold + '%';
+$('#pwin').addEventListener('input', e => { threshold = +e.target.value; $('#pwinOut').textContent = threshold + '%'; try { localStorage.setItem('cgsi-pwin', threshold); } catch (x) {} render(); });
+$('#onlyMatch').addEventListener('change', renderBoard);
+
+function showGate() { $('#app').hidden = true; $('#gate').hidden = false; }
+function showApp() { $('#gate').hidden = true; $('#app').hidden = false; load().catch(e => note(e.message)); }
+$('#signin').addEventListener('submit', async e => {
+  e.preventDefault(); const email = $('#email').value.trim();
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, shouldCreateUser: true } });
+  $('#gateMsg').textContent = error ? error.message : 'Check ' + email + ' for the sign-in link.';
+});
+
+(async () => {
+  const cfg = await fetch('/api/config').then(r => r.json());
+  sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  sb.auth.onAuthStateChange((_ev, session) => { const t = session ? session.access_token : ''; const was = token; token = t; if (t && !was) showApp(); if (!t) showGate(); });
+  const { data } = await sb.auth.getSession();
+  token = data.session ? data.session.access_token : '';
+  token ? showApp() : showGate();
+})();
+})();

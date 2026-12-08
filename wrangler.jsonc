@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cloudgovsi",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "browser": { "binding": "BROWSER" },
+  "observability": { "enabled": true },
+  // Daily scan of all three sources at 11:17 UTC (6:17 AM Eastern).
+  "triggers": { "crons": ["17 11 * * *"] },
+  "vars": {
+    "SUPABASE_URL": "https://dnaevwrtftxgdgnhiyqf.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_m9fTewz1OARFzHu1uJU9hg_KXGBM-qV",
+    "CLAUDE_MODEL_FAST": "claude-sonnet-5-5",
+    "CLAUDE_MODEL_DEEP": "claude-opus-5-5",
+    "DEFAULT_WORKSPACE_ID": "6c0d1a5e-7c1a-4c2b-9a51-0c10d6f0a001"
+  }
+  // Secrets (set in the Cloudflare dashboard, never in this file):
+  //   ANTHROPIC_API_KEY, SAM_API_KEY, SUPABASE_SERVICE_ROLE_KEY,
+  //   PUBLICPURCHASE_USERNAME, PUBLICPURCHASE_PASSWORD
+}

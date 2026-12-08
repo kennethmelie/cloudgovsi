@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>CloudGovSI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <form id="signin">
+    <div class="logo" style="padding:0"><i></i><div>CloudGovSI<small>CloudOneSoftware capture</small></div></div>
+    <h1>Sign in</h1>
+    <p style="margin:0;color:var(--mute)">We email you a sign-in link. Only invited addresses get in.</p>
+    <input type="email" id="email" required placeholder="you@cloudonesoftware.com" autocomplete="email">
+    <button class="pri" type="submit">Email me a link</button>
+    <div id="gateMsg" style="color:var(--mute);font-size:14px"></div>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
+  <nav class="rail" id="rail">
+    <div class="logo"><i></i><div>CloudGovSI<small>CloudOneSoftware capture</small></div></div>
+    <button class="nav on" data-v="board"><b style="background:var(--blue)"></b>Pursuit board<span class="ct" id="ctBoard"></span></button>
+    <button class="nav" data-v="discover"><b style="background:var(--green)"></b>Discover</button>
+    <button class="nav" data-v="contract"><b style="background:var(--orange)"></b>Requirements</button>
+    <button class="nav" data-v="submit"><b style="background:var(--purple)"></b>Submission</button>
+    <button class="nav" data-v="profile"><b style="background:var(--sky)"></b>Capture profile</button>
+    <button class="nav" data-v="ledger"><b style="background:var(--grey)"></b>Audit ledger</button>
+    <div class="who"><span id="whoEmail"></span><br><button class="ghost copy" id="signout" style="margin-top:6px">Sign out</button></div>
+  </nav>
+  <main>
+    <header class="top">
+      <div><h1 id="vt">Pursuit board</h1><p id="vs"></p></div>
+      <div class="dial">
+        <label for="pwin">Minimum pWin</label>
+        <input type="range" id="pwin" min="70" max="100" step="1" value="85">
+        <output id="pwinOut" for="pwin">85%</output>
+        <div class="sub">Prime contractor, no subcontracting</div>
+      </div>
+    </header>
+
+    <section class="view" id="v-board">
+      <div id="note" class="banner" hidden></div>
+      <div class="bar">
+        <label class="chk"><input type="checkbox" id="onlyMatch" checked> Show only matches at or above the bar</label>
+        <span class="grow"></span>
+        <button class="ghost" id="rescore">Re-score all</button>
+        <button class="pri" data-go="discover">Find opportunities</button>
+      </div>
+      <div id="board"></div>
+    </section>
+
+    <section class="view" id="v-discover" hidden>
+      <div class="cards" id="srcCards"></div>
+      <div class="grid2">
+        <div>
+          <div class="field"><label>NAICS codes for SAM.gov</label><div id="naicsBox" class="bar"></div></div>
+          <div class="field"><label for="kw">Title keywords (optional)</label><input id="kw" placeholder="cloud"></div>
+          <div class="bar"><button class="pri" id="scanAll">Scan all three sources</button></div>
+          <div class="log" id="scanLog">Scans also run every morning at 6:17 AM Eastern.</div>
+        </div>
+        <div>
+          <div class="field"><label for="addUrl">Add one solicitation by link</label><input id="addUrl" placeholder="https://sam.gov/opp/…/view"></div>
+          <div class="field"><label for="addTxt">Or paste the solicitation text</label><textarea id="addTxt"></textarea></div>
+          <div class="field"><label for="addSrc">Source</label><select id="addSrc"><option>SAM.gov</option><option>NJSTART</option><option>Public Purchase</option></select></div>
+          <button class="pri" id="addBtn">Read and score</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="v-contract" hidden><div id="contract"></div></section>
+    <section class="view" id="v-submit" hidden><div id="submit"></div></section>
+    <section class="view" id="v-profile" hidden><div id="profile"></div></section>
+    <section class="view" id="v-ledger" hidden>
+      <div class="bar"><span class="grow" id="ledState"></span><button class="ghost" id="verify">Verify chain</button></div>
+      <div id="ledger"></div>
+    </section>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
