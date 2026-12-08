@@ -2,7 +2,7 @@
 
 Government contract capture for CloudOneSoftware LLC. Formerly GovNexus. No AWS.
 
-- **Finds** opportunities on SAM.gov (official API), NJSTART (public open bids) and Public Purchase (open bid search at publicpurchase.com/gems/browse/search), every morning and on demand.
+- **Finds** opportunities on SAM.gov, NJSTART and Public Purchase from their public search pages, every morning and on demand. No logins. Every result links straight to its listing.
 - **Scores** each one with Claude for pWin as prime contractor, with no subcontractors. A 70–100% slider (default 85%) sets the bar.
 - **Breaks down** a selected contract into requirement tabs: eligibility, technical, forms and certifications, pricing, past performance, personnel, submission, and a compliance matrix.
 - **Fills** the application with Claude from the capture profile, and asks for anything only the company knows.
@@ -13,7 +13,7 @@ Government contract capture for CloudOneSoftware LLC. Formerly GovNexus. No AWS.
 | Layer | Service |
 |---|---|
 | Web app and API | Cloudflare Worker `cloudgovsi` with static assets |
-| Page reading (NJSTART, Public Purchase, solicitation pages) | Cloudflare Browser Rendering |
+| Reading SAM.gov, NJSTART, Public Purchase and solicitation pages | Cloudflare Browser Rendering, public pages only |
 | Daily scan | Cloudflare Cron Trigger, 6:17 AM Eastern |
 | Database, sign-in | Supabase project `dnaevwrtftxgdgnhiyqf` (US East) |
 | AI | Claude API |
@@ -33,8 +33,8 @@ Government contract capture for CloudOneSoftware LLC. Formerly GovNexus. No AWS.
 ```
 src/index.ts          API routes and the daily cron
 src/pipeline.ts       scan, score, requirements, drafting
-src/sources/sam.ts    SAM.gov Get Opportunities API
-src/sources/browser.ts NJSTART and Public Purchase via Browser Rendering
+src/sources/sam.ts    optional SAM.gov API (when a key is set)
+src/sources/browser.ts public search pages for all three sources
 src/prompts.ts        Claude prompts
 src/auth.ts           RS256 token check
 src/db.ts             Supabase REST client

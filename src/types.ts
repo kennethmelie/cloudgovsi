@@ -6,8 +6,6 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   SAM_API_KEY?: string;
-  PUBLICPURCHASE_USERNAME?: string;
-  PUBLICPURCHASE_PASSWORD?: string;
   CLAUDE_MODEL_FAST: string;
   CLAUDE_MODEL_DEEP: string;
   DEFAULT_WORKSPACE_ID: string;

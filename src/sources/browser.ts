@@ -1,54 +1,30 @@
 import puppeteer from '@cloudflare/puppeteer';
 import { Env } from '../types';
 
-const NJSTART_OPEN_BIDS = 'https://www.njstart.gov/bso/view/search/external/advancedSearchBid.xhtml?openBids=true';
-const PUBLIC_PURCHASE_LOGIN = 'https://www.publicpurchase.com/gems/login/process';
+/** Public pages only. No source needs a sign-in. */
+export const URLS = {
+  samSearch: (naics: string, keywords: string) =>
+    'https://sam.gov/search/?index=opp&page=1&pageSize=100&sort=-modifiedDate' +
+    '&sfm%5Bstatus%5D%5Bis_active%5D=true' +
+    '&sfm%5BserviceClassificationWrapper%5D%5Bnaics%5D%5B0%5D%5Bkey%5D=' + encodeURIComponent(naics) +
+    (keywords ? '&sfm%5BsimpleSearch%5D%5BkeywordRadio%5D=ALL&sfm%5BsimpleSearch%5D%5BkeywordTags%5D%5B0%5D%5Bvalue%5D=' + encodeURIComponent(keywords) : ''),
+  njstartOpenBids: 'https://www.njstart.gov/bso/view/search/external/advancedSearchBid.xhtml?openBids=true',
+  njstartBid: (docId: string) => `https://www.njstart.gov/bso/external/bidDetail.sdo?docId=${encodeURIComponent(docId)}&external=true&parentUrl=close`,
+  publicPurchaseSearch: 'https://www.publicpurchase.com/gems/browse/search',
+};
 
-/** Reads the visible text of one public page with Cloudflare Browser Rendering. */
-export async function pageText(env: Env, url: string): Promise<string> {
-  const browser = await puppeteer.launch(env.BROWSER);
-  try {
-    const page = await browser.newPage();
-    await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 });
-    return await page.evaluate(() => (globalThis as any).document.body.innerText);
-  } finally {
-    await browser.close();
-  }
-}
-
-/** NJSTART public bid search, open bids only. No sign-in needed. */
-export function njstartOpenBids(env: Env): Promise<string> {
-  return pageText(env, NJSTART_OPEN_BIDS);
-}
-
-const PUBLIC_PURCHASE_SEARCH = 'https://www.publicpurchase.com/gems/browse/search';
-const bodyText = (page: any): Promise<string> => page.evaluate(() => (globalThis as any).document.body.innerText);
+export interface Snapshot { text: string; links: { t: string; h: string }[] }
 
 /**
- * Public Purchase open bid search. Read directly; if the site asks for a
- * sign-in and the company's own credentials are set as Cloudflare secrets,
- * sign in and come back to the search. Credentials never pass through Claude.
- * Keywords, when given, are typed into the search box.
+ * Opens a public page in Cloudflare Browser Rendering and returns its visible
+ * text plus every link on it, so each listing can point at its own page.
+ * If keywords are given and the page has a search box, they are typed into it.
  */
-export async function publicPurchaseBids(env: Env, keywords = ''): Promise<string> {
+export async function snapshot(env: Env, url: string, keywords = ''): Promise<Snapshot> {
   const browser = await puppeteer.launch(env.BROWSER);
   try {
     const page = await browser.newPage();
-    await page.goto(PUBLIC_PURCHASE_SEARCH, { waitUntil: 'networkidle2', timeout: 45000 });
-    if (await page.$('input[type="password"]')) {
-      if (!env.PUBLICPURCHASE_USERNAME || !env.PUBLICPURCHASE_PASSWORD) {
-        throw new Error('Public Purchase asked for a sign-in. Add PUBLICPURCHASE_USERNAME and PUBLICPURCHASE_PASSWORD in Cloudflare.');
-      }
-      if (!page.url().includes('/login')) await page.goto(PUBLIC_PURCHASE_LOGIN, { waitUntil: 'networkidle2', timeout: 45000 });
-      const user = await page.$('input[name="uname"], input[name="username"], input[type="email"], input[type="text"]');
-      const pass = await page.$('input[type="password"]');
-      if (!user || !pass) throw new Error('Public Purchase sign-in form changed; update the selectors in src/sources/browser.ts.');
-      await user.type(env.PUBLICPURCHASE_USERNAME);
-      await pass.type(env.PUBLICPURCHASE_PASSWORD);
-      await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 45000 }), pass.press('Enter')]);
-      if (await page.$('input[type="password"]')) throw new Error('Public Purchase did not accept the stored sign-in.');
-      await page.goto(PUBLIC_PURCHASE_SEARCH, { waitUntil: 'networkidle2', timeout: 45000 });
-    }
+    await page.goto(url, { waitUntil: 'networkidle2', timeout: 50000 });
     if (keywords) {
       const box = await page.$('input[type="search"], input[name*="keyword" i], input[name*="search" i], input[name="q"], form input[type="text"]');
       if (box) {
@@ -56,8 +32,26 @@ export async function publicPurchaseBids(env: Env, keywords = ''): Promise<strin
         await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 45000 }).catch(() => null), box.press('Enter')]);
       }
     }
-    return await bodyText(page);
+    return await page.evaluate(() => {
+      const d = (globalThis as any).document;
+      const seen = new Set<string>();
+      const links: { t: string; h: string }[] = [];
+      for (const a of d.querySelectorAll('a[href]')) {
+        const h = String(a.href || '');
+        const t = String(a.innerText || a.title || '').trim().replace(/\s+/g, ' ').slice(0, 160);
+        if (!/^https:\/\//.test(h) || !t || seen.has(h)) continue;
+        seen.add(h);
+        links.push({ t, h });
+        if (links.length >= 400) break;
+      }
+      return { text: String(d.body.innerText || ''), links };
+    });
   } finally {
     await browser.close();
   }
+}
+
+/** Plain page text, for reading one solicitation. */
+export async function pageText(env: Env, url: string): Promise<string> {
+  return (await snapshot(env, url)).text;
 }

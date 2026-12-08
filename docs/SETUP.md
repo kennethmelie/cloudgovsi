@@ -1,5 +1,7 @@
 # CloudGovSI setup
 
+No source needs a login: SAM.gov, NJSTART and Public Purchase are all read from their public search pages, and every result links straight to its listing.
+
 The database is already built and holds the CloudOneSoftware profile and the first NJSTART opportunity. These steps connect the code, the hosting and the keys. Each step is a link and a few clicks.
 
 ## 1. Create the GitHub repository
@@ -41,10 +43,8 @@ Under **Variables and Secrets**, click **Add**, choose **Secret**, and add each 
 | Name | Where to get it |
 |---|---|
 | `ANTHROPIC_API_KEY` | https://console.anthropic.com/settings/keys |
-| `SAM_API_KEY` | https://sam.gov/profile/details → Public API Key |
+| `SAM_API_KEY` | Optional. Without it, scans read the public sam.gov search. With it, scans use the official API: https://sam.gov/profile/details → Public API Key |
 | `SUPABASE_SERVICE_ROLE_KEY` | https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/settings/api-keys → Secret key (used only by the morning scan) |
-| `PUBLICPURCHASE_USERNAME` | Optional. Your Public Purchase vendor login, used only if the bid search at https://www.publicpurchase.com/gems/browse/search asks for a sign-in |
-| `PUBLICPURCHASE_PASSWORD` | Optional. The matching password |
 
 ## 6. Sign in
 

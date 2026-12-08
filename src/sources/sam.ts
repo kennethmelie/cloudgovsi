@@ -3,7 +3,8 @@ import { Env, HttpError, Listing } from '../types';
 const mmddyyyy = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}/${d.getUTCFullYear()}`;
 
 /**
- * SAM.gov Get Opportunities API (v2). One request per NAICS code over the
+ * Optional: SAM.gov Get Opportunities API (v2), used only when a SAM_API_KEY
+ * is set. Without it, CloudGovSI reads the public sam.gov search page. One request per NAICS code over the
  * last 90 days; keeps only active notices whose response date is ahead.
  */
 export async function searchSam(env: Env, naics: string[], keywords: string): Promise<Listing[]> {

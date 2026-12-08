@@ -1,4 +1,5 @@
 import { Opportunity } from './types';
+import type { Snapshot } from './sources/browser';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -14,11 +15,14 @@ Score each opportunity's pWin: the probability (0-100) that this company wins it
 Return a JSON array: [{"id":"...","pwin":0,"requiresSubcontracting":false,"setAsideOk":true,"reasons":["up to 3 short fit reasons"],"gaps":["up to 3 short gaps or risks"]}]`;
 }
 
-export function listingsPrompt(text: string, source: string) {
-  return `Below is text read from the ${source} website. List every open procurement opportunity that actually appears in it. Never invent one; skip navigation, ads and closed items.
-Return a JSON array: [{"title":"","number":"solicitation or notice number","agency":"","due":"YYYY-MM-DD or empty","url":"absolute https link if shown, else empty","summary":"one or two sentences from the text","naics":"","setAside":"","type":"RFP/RFQ/IFB/Sources Sought/etc"}]. Empty array if none.
+export function listingsPrompt(snap: Snapshot, source: string) {
+  return `Below is text read from the public ${source} website, then the links found on the page. List every open procurement opportunity that actually appears in the text. Never invent one; skip navigation, ads and closed items.
+For "url", copy the exact link from LINKS whose text matches that listing (its title or number). Leave it empty if no link matches; never build a link yourself.
+Return a JSON array: [{"title":"","number":"solicitation or notice number","agency":"","due":"YYYY-MM-DD or empty","url":"","summary":"one or two sentences from the text","naics":"","setAside":"","type":"RFP/RFQ/IFB/Sources Sought/etc"}]. Empty array if none.
 TEXT:
-${text.slice(0, 80000)}`;
+${snap.text.slice(0, 70000)}
+LINKS (text → url):
+${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 30000)}`;
 }
 
 export function requirementsPrompt(o: Opportunity, detail: string, profile: unknown) {

@@ -1,7 +1,7 @@
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './prompts';
-import { njstartOpenBids, pageText, publicPurchaseBids } from './sources/browser';
+import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
 import { Env, HttpError, Listing, Opportunity, Source } from './types';
 
@@ -23,11 +23,25 @@ function toOpp(ws: string, source: Source, l: Listing): Opportunity {
   };
 }
 
+async function fromPage(env: Env, source: Source, snap: Snapshot): Promise<Listing[]> {
+  const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(snap, source));
+  return (Array.isArray(items) ? items : []).filter(i => i && i.title).map(i => {
+    let url = i.url && snap.links.some(l => l.h === i.url) ? i.url : '';
+    if (!url && source === 'NJSTART' && i.number && /^\d{2}DPP\d{5}$/i.test(i.number.split(/\s/)[0])) url = URLS.njstartBid(i.number.split(/\s/)[0]);
+    return { ...i, url };
+  });
+}
+
+/** Every source is read from its public pages; no sign-in anywhere. */
 async function readListings(env: Env, source: Source, naics: string[], keywords: string): Promise<Listing[]> {
-  if (source === 'SAM.gov') return searchSam(env, naics, keywords);
-  const text = source === 'NJSTART' ? await njstartOpenBids(env) : await publicPurchaseBids(env, keywords);
-  const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(text, source));
-  return (Array.isArray(items) ? items : []).filter(i => i && i.title);
+  if (source === 'SAM.gov') {
+    if (env.SAM_API_KEY) return searchSam(env, naics, keywords);
+    const out: Listing[] = [];
+    for (const code of naics.length ? naics : ['541511']) out.push(...await fromPage(env, source, await snapshot(env, URLS.samSearch(code, keywords))));
+    return out;
+  }
+  if (source === 'NJSTART') return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids));
+  return fromPage(env, source, await snapshot(env, URLS.publicPurchaseSearch, keywords));
 }
 
 /** Scores a batch with Claude and writes the results. */
@@ -81,13 +95,14 @@ export async function scan(env: Env, db: Db, ws: string, sources: Source[], naic
 
 /** Adds one solicitation from a link or pasted text, then scores it. */
 export async function addOne(env: Env, db: Db, ws: string, source: Source, url: string, text: string) {
-  let body = text;
-  if (!body && url) {
+  let snap: Snapshot = { text, links: [] };
+  if (!text && url) {
     if (!/^https:\/\//.test(url)) throw new HttpError(400, 'Use an https link.');
-    body = await pageText(env, url);
+    snap = await snapshot(env, url);
   }
+  const body = snap.text;
   if (!body) throw new HttpError(400, 'Give a link or paste the text.');
-  const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(body, source));
+  const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(snap, source));
   if (!Array.isArray(items) || !items.length) throw new HttpError(422, 'No opportunity found in that text.');
   const opps = items.map(l => toOpp(ws, source, { ...l, url: l.url || url, detail: items.length === 1 ? body : l.detail }));
   await scoreAndSave(env, db, ws, opps);

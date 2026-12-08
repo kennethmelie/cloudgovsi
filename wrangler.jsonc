@@ -17,6 +17,6 @@
     "DEFAULT_WORKSPACE_ID": "6c0d1a5e-7c1a-4c2b-9a51-0c10d6f0a001"
   }
   // Secrets (set in the Cloudflare dashboard, never in this file):
-  //   ANTHROPIC_API_KEY, SAM_API_KEY, SUPABASE_SERVICE_ROLE_KEY,
-  //   PUBLICPURCHASE_USERNAME, PUBLICPURCHASE_PASSWORD
+  //   ANTHROPIC_API_KEY, SUPABASE_SERVICE_ROLE_KEY
+  //   SAM_API_KEY is optional. No source needs a login.
 }
