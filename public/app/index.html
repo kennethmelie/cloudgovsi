@@ -8,11 +8,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 <div class="gate" id="gate" hidden>
   <form id="signin">
-    <div class="logo" style="padding:0"><i></i><div>CloudGovSI<small>CloudOneSoftware capture</small></div></div>
+    <div class="logo" style="padding:0"><div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><small>CloudOneSoftware capture</small></div></div>
     <h1>Sign in</h1>
     <p style="margin:0;color:var(--mute)">We email you a sign-in link. Only invited addresses get in.</p>
     <input type="email" id="email" required placeholder="you@cloudonesoftware.com" autocomplete="email">
@@ -23,7 +25,7 @@
 
 <div class="app" id="app" hidden>
   <nav class="rail" id="rail">
-    <div class="logo"><i></i><div>CloudGovSI<small>CloudOneSoftware capture</small></div></div>
+    <div class="logo"><div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><small>CloudOneSoftware capture</small></div></div>
     <button class="nav on" data-v="board"><b style="background:var(--blue)"></b>Pursuit board<span class="ct" id="ctBoard"></span></button>
     <button class="nav" data-v="discover"><b style="background:var(--green)"></b>Discover</button>
     <button class="nav" data-v="contract"><b style="background:var(--orange)"></b>Requirements</button>
