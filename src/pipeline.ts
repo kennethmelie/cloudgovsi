@@ -5,6 +5,7 @@ import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
 import { relevantGrants, searchGrants } from './sources/grants';
 import { libraryFor } from './docs';
+import { pool, withTimeout } from './agentpool';
 import { EMAIL_SOURCES, Env, HttpError, Listing, Opportunity, Source } from './types';
 
 export const slug = (s: string) => (s || 'x').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'opp';
@@ -35,12 +36,24 @@ async function fromPage(env: Env, source: Source, snap: Snapshot): Promise<Listi
 }
 
 /** Every source is read from its public pages; no sign-in anywhere. */
-async function readListings(env: Env, source: Source, naics: string[], keywords: string, grantKw: string[] = []): Promise<Listing[]> {
+function samCache(db: Db, ws: string) {
+  return {
+    async get(key: string) {
+      const [c] = await db.select('sam_cache', `select=listings,at&workspace_id=eq.${ws}&key=eq.${enc(key)}`);
+      return c && Date.now() - Date.parse(c.at) < 6 * 3600e3 ? c.listings : null;
+    },
+    async put(key: string, listings: Listing[]) { await db.upsert('sam_cache', [{ workspace_id: ws, key, listings, at: new Date().toISOString() }], 'workspace_id,key'); },
+  };
+}
+
+async function readListings(env: Env, source: Source, naics: string[], keywords: string, grantKw: string[] = [], db?: Db, ws?: string): Promise<Listing[]> {
   if (source === 'SAM.gov') {
-    if (env.SAM_API_KEY) return searchSam(env, naics, keywords);
-    const out: Listing[] = [];
-    for (const code of naics.length ? naics : ['541511']) out.push(...await fromPage(env, source, await snapshot(env, URLS.samSearch(code, keywords))));
-    return out;
+    if (env.SAM_API_KEY) return searchSam(env, naics, keywords, db && ws ? samCache(db, ws) : undefined);
+    const codes = naics.length ? naics : ['541511'];
+    const res = await pool(codes, 3, async code => fromPage(env, source, await snapshot(env, URLS.samSearch(code, keywords))));
+    const ok = res.filter(r => r.status === 'fulfilled') as PromiseFulfilledResult<Listing[]>[];
+    if (!ok.length) throw (res[0] as PromiseRejectedResult).reason;
+    return ok.flatMap(r => r.value);
   }
   if (source === 'NJSTART') return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids));
   if (source === 'Grants.gov') {
@@ -81,8 +94,10 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
   // The same notice can come back under several NAICS codes; save each one once.
   opps = [...new Map(opps.map(o => [o.id, o])).values()];
   const profile = await profileOf(db, ws);
-  for (let i = 0; i < opps.length; i += 12) {
-    const batch = opps.slice(i, i + 12);
+  // Scoring agents: batches of 8, eight running at once (smaller batches answer faster).
+  const batches: Opportunity[][] = [];
+  for (let i = 0; i < opps.length; i += 8) batches.push(opps.slice(i, i + 8));
+  const done = await pool(batches, 8, async batch => {
     const res = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, scorePrompt(profile, batch));
     const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));
     const rows = batch.map(o => {
@@ -100,29 +115,43 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
       };
     });
     await db.upsert('opportunities', rows, 'workspace_id,id');
-  }
+  });
+  const bad = done.filter(d => d.status === 'rejected') as PromiseRejectedResult[];
+  if (bad.length === done.length && bad.length) throw bad[0].reason;
   await db.audit(ws, 'score', `${opps.length} opportunities scored`);
 }
 
+/** Each source agent gets its own time limit; the slowest one decides the scan time, not the sum. */
+const SOURCE_TIMEOUT: Partial<Record<Source, number>> = { 'SAM.gov': 120000, NJSTART: 100000, 'Grants.gov': 90000 };
+
+/** Coordinator: every source agent starts at once, reads its listings, and hands them to the scoring agents. */
 export async function scan(env: Env, db: Db, ws: string, sources: Source[], naics: string[], keywords: string) {
+  const t0 = Date.now();
   const report: Record<string, string> = {};
   const prof: any = sources.includes('Grants.gov') ? await profileOf(db, ws) : {};
   const grantKw: string[] = Array.isArray(prof.grantKeywords) ? prof.grantKeywords.map(String).filter(Boolean) : [];
-  for (const source of sources) {
-    if (EMAIL_SOURCES.includes(source)) { report[source] = 'Arrives by email; nothing to scan'; continue; }
-    if (source === 'Recompete' || source === 'Other') { report[source] = 'Added by link'; continue; }
+  const agents = sources.filter(source => {
+    if (EMAIL_SOURCES.includes(source)) { report[source] = 'Arrives by email; nothing to scan'; return false; }
+    if (source === 'Recompete' || source === 'Other') { report[source] = 'Added by link'; return false; }
+    return true;
+  });
+  await Promise.all(agents.map(async source => {
+    const s0 = Date.now();
     const [run] = await db.insert('scan_runs', { workspace_id: ws, source });
     try {
-      const r = await saveListings(env, db, ws, source, await readListings(env, source, naics, keywords, grantKw));
-      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: r.found, new_count: r.fresh, status: 'done' });
+      const listings = await withTimeout(source, SOURCE_TIMEOUT[source] || 90000, readListings(env, source, naics, keywords, grantKw, db, ws));
+      const r = await saveListings(env, db, ws, source, listings);
+      const partial = (listings as any).partial ? ` (${(listings as any).partial})` : '';
+      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: r.found, new_count: r.fresh, status: 'done', note: partial.slice(2, 300) || null });
       await db.audit(ws, 'scan', `${source}: ${r.found} read, ${r.fresh} new`);
-      report[source] = `${r.found} read, ${r.fresh} new`;
+      report[source] = `${r.found} read, ${r.fresh} new in ${Math.round((Date.now() - s0) / 1000)}s${partial}`;
     } catch (e: any) {
       const msg = String(e?.message || e).slice(0, 300);
-      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), status: 'failed', note: msg });
+      await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), status: 'failed', note: msg }).catch(() => {});
       report[source] = 'Failed: ' + msg;
     }
-  }
+  }));
+  report['Total'] = `${agents.length} source agents in parallel, ${Math.round((Date.now() - t0) / 1000)}s`;
   return report;
 }
 

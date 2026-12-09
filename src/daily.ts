@@ -20,14 +20,13 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   const started = new Date().toISOString();
   const [p] = await db.select('capture_profiles', `select=data&workspace_id=eq.${ws}`);
   const naics: string[] = Array.isArray(p?.data?.naics) ? p.data.naics : [];
-  const report = await scan(env, db, ws, ['SAM.gov', 'NJSTART'], naics, '');
-
-  // Subcontractor tab: new SBA SUBNet notices, and sub scores for newly low-scoring bids.
-  // Runs before Grants.gov so a long grant list can't use up the run's time first.
+  // Coordinator: every source agent, SBA SUBNet included, runs at the same time.
   let subnet = 'not run';
-  try { const r = await scanSubnet(env, db, ws, 2); subnet = `${r.read} read, ${r.fresh} new`; } catch (e: any) { subnet = 'failed: ' + String(e?.message || e).slice(0, 120); }
+  const [report] = await Promise.all([
+    scan(env, db, ws, ['SAM.gov', 'NJSTART', 'Grants.gov'], naics, ''),
+    scanSubnet(env, db, ws, 2).then(r => { subnet = `${r.read} read, ${r.fresh} new`; }, (e: any) => { subnet = 'failed: ' + String(e?.message || e).slice(0, 120); }),
+  ]);
   try { await scoreSubs(env, db, ws, undefined, true); } catch (e) { console.error('sub score', e); }
-  Object.assign(report, await scan(env, db, ws, ['Grants.gov'], naics, ''));
 
   // Amendment watch on pursuits we are actively working.
   const tracked = await db.select<Opportunity>('opportunities', `select=*&workspace_id=eq.${ws}&stage=in.${TRACKED}&url=not.is.null&limit=40`);

@@ -1,45 +1,72 @@
+import { pool } from '../agentpool';
 import { Env, HttpError, Listing } from '../types';
 
 const mmddyyyy = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}/${d.getUTCFullYear()}`;
 
+/** SAM.gov answers with an error body (sometimes with status 200) when the key's daily allowance is used up. */
+export function samError(status: number, body: any): string {
+  const code = String(body?.error?.code || body?.code || '');
+  const msg = String(body?.error?.message || body?.message || body?.errorMessage || '');
+  if (status === 429 || /OVER_RATE_LIMIT|rate limit|throttl/i.test(code + ' ' + msg)) return 'SAM.gov daily API allowance used up for this key. It resets at midnight UTC (7 PM Eastern); results already saved stay on the board.';
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API_KEY_MISSING|invalid api key/i.test(code + ' ' + msg)) return 'SAM.gov rejected the API key. Check SAM_API_KEY in the Worker settings.';
+  if (status >= 400 || (!Array.isArray(body?.opportunitiesData) && (code || msg))) return 'SAM.gov: ' + (msg || code || 'HTTP ' + status).slice(0, 200);
+  return '';
+}
+
+function toListing(n: any, code: string): Listing {
+  const due = (n.responseDeadLine || '').slice(0, 10);
+  return {
+    title: n.title,
+    number: n.solicitationNumber || n.noticeId,
+    agency: n.fullParentPathName || '',
+    due,
+    url: n.uiLink || `https://sam.gov/opp/${n.noticeId}/view`,
+    summary: [n.type, n.typeOfSetAsideDescription, n.placeOfPerformance?.state?.name].filter(Boolean).join(' · '),
+    naics: n.naicsCode || code,
+    setAside: n.typeOfSetAsideDescription || '',
+    type: n.type || n.baseType || '',
+    detail: n.description || '',
+    noticeId: n.noticeId,
+  } as Listing;
+}
+
+export interface SamCache { get(key: string): Promise<Listing[] | null>; put(key: string, l: Listing[]): Promise<void> }
+
 /**
- * Optional: SAM.gov Get Opportunities API (v2), used only when a SAM_API_KEY
- * is set. Without it, CloudGovSI reads the public sam.gov search page. One request per NAICS code over the
- * last 90 days; keeps only active notices whose response date is ahead.
+ * SAM.gov Get Opportunities API (v2), used when a SAM_API_KEY is set. One agent per NAICS code,
+ * all running at once, over the last 90 days; keeps only active notices whose response date is ahead.
+ * Answers are cached for 6 hours so a rescan doesn't spend the key's daily allowance.
  */
-export async function searchSam(env: Env, naics: string[], keywords: string): Promise<Listing[]> {
+export async function searchSam(env: Env, naics: string[], keywords: string, cache?: SamCache): Promise<Listing[]> {
   if (!env.SAM_API_KEY) throw new HttpError(500, 'SAM_API_KEY is not set.');
   const to = new Date();
   const from = new Date(to.getTime() - 90 * 864e5);
-  const out: Listing[] = [];
-  const seen = new Set<string>();
-  for (const code of naics.length ? naics : ['541511']) {
-    const q = new URLSearchParams({ api_key: env.SAM_API_KEY, postedFrom: mmddyyyy(from), postedTo: mmddyyyy(to), ncode: code, limit: '1000' });
+  const today = to.toISOString().slice(0, 10);
+  const codes = naics.length ? naics : ['541511'];
+  const results = await pool(codes, codes.length, async code => {
+    const key = `v2|${code}|${keywords.toLowerCase()}`;
+    const hit = await cache?.get(key).catch(() => null);
+    if (hit) return hit;
+    const q = new URLSearchParams({ api_key: env.SAM_API_KEY!, postedFrom: mmddyyyy(from), postedTo: mmddyyyy(to), ncode: code, limit: '1000' });
     if (keywords) q.set('title', keywords);
-    const r = await fetch('https://api.sam.gov/opportunities/v2/search?' + q.toString());
-    if (r.status === 429) throw new HttpError(429, 'SAM.gov daily API limit reached. Try again tomorrow.');
-    if (!r.ok) throw new HttpError(502, 'SAM.gov: ' + (await r.text()).slice(0, 200));
-    const data: any = await r.json();
-    for (const n of data.opportunitiesData || []) {
-      if (n.active && n.active !== 'Yes') continue;
-      const due = (n.responseDeadLine || '').slice(0, 10);
-      if (due && due < to.toISOString().slice(0, 10)) continue;
-      if (seen.has(n.noticeId)) continue;
-      seen.add(n.noticeId);
-      out.push({
-        title: n.title,
-        number: n.solicitationNumber || n.noticeId,
-        agency: n.fullParentPathName || '',
-        due,
-        url: n.uiLink || `https://sam.gov/opp/${n.noticeId}/view`,
-        summary: [n.type, n.typeOfSetAsideDescription, n.placeOfPerformance?.state?.name].filter(Boolean).join(' · '),
-        naics: n.naicsCode || code,
-        setAside: n.typeOfSetAsideDescription || '',
-        type: n.type || n.baseType || '',
-        detail: n.description || '',
-      });
-    }
+    const r = await fetch('https://api.sam.gov/opportunities/v2/search?' + q.toString(), { signal: AbortSignal.timeout(45000) });
+    const body: any = await r.json().catch(() => ({}));
+    const err = samError(r.status, body);
+    if (err) throw new HttpError(r.status === 429 ? 429 : 502, err);
+    const list = (body.opportunitiesData || []).filter((n: any) => !(n.active && n.active !== 'Yes')).map((n: any) => toListing(n, code));
+    await cache?.put(key, list).catch(() => {});
+    return list;
+  });
+  const failed = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
+  if (failed.length === results.length) throw failed[0].reason;
+  const seen = new Set<string>();
+  const out: Listing[] = [];
+  for (const r of results) if (r.status === 'fulfilled') for (const l of r.value) {
+    const id = String((l as any).noticeId || l.number);
+    if (seen.has(id) || (l.due && l.due < today)) continue;
+    seen.add(id); out.push(l);
   }
+  if (failed.length) (out as any).partial = `${failed.length} of ${codes.length} NAICS searches failed: ${String(failed[0].reason?.message || failed[0].reason).slice(0, 160)}`;
   return out;
 }
 

@@ -1,3 +1,4 @@
+import { pool } from './agentpool';
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf, slug } from './pipeline';
@@ -56,8 +57,9 @@ export async function scoreSubs(env: Env, db: Db, ws: string, ids?: string[], on
   if (ids?.length) { const want = new Set(ids); list = list.filter(o => want.has(o.id)); }
   if (onlyNew) list = list.filter(o => !(o as any).sub?.at);
   let n = 0;
-  for (let i = 0; i < list.length; i += 10) {
-    const batch = list.slice(i, i + 10);
+  const batches: Opportunity[][] = [];
+  for (let i = 0; i < list.length; i += 10) batches.push(list.slice(i, i + 10));
+  await pool(batches, 6, async batch => {
     const res = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, subScorePrompt(profile, batch));
     const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));
     for (const o of batch) {
@@ -73,7 +75,7 @@ export async function scoreSubs(env: Env, db: Db, ws: string, ids?: string[], on
       await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(o.id)}`, { sub });
       n++;
     }
-  }
+  });
   await db.audit(ws, 'sub-score', `${n} bids scored as subcontractor`);
   return { scored: n, candidates: list.length };
 }
@@ -101,10 +103,15 @@ Return a JSON array: [{"id":"...","subPwin":0,"role":"the scope it would do, or 
 
 export async function scanSubnet(env: Env, db: Db, ws: string, pages = 3) {
   const found: any[] = [];
-  for (let p = 0; p < pages; p++) {
+  // Page agents: every SUBNet page is read and parsed at the same time.
+  const pagesRead = await pool(Array.from({ length: pages }, (_, p) => p), pages, async p => {
     const snap = await snapshot(env, SUBNET(p));
     const items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, subnetPrompt(snap));
-    const list = (Array.isArray(items) ? items : []).filter(i => i && i.title);
+    return { snap, list: (Array.isArray(items) ? items : []).filter(i => i && i.title) };
+  });
+  const okPages = pagesRead.filter(r => r.status === 'fulfilled') as PromiseFulfilledResult<{ snap: Snapshot; list: any[] }>[];
+  if (!okPages.length) throw (pagesRead[0] as PromiseRejectedResult).reason;
+  for (const { value: { snap, list } } of okPages) {
     for (const i of list) {
       const url = httpsOrNull(i.url) && snap.links.some(l => l.h === i.url) ? i.url : null;
       found.push({
@@ -116,7 +123,6 @@ export async function scanSubnet(env: Env, db: Db, ws: string, pages = 3) {
         sub_pwin: null, role: null, reasons: [], gaps: [], scored_at: null,
       });
     }
-    if (!list.length) break;
   }
   const uniq = [...new Map(found.map(n => [n.id, n])).values()];
   const ids = uniq.map(n => enc(`"${n.id}"`)).join(',');
@@ -124,15 +130,16 @@ export async function scanSubnet(env: Env, db: Db, ws: string, pages = 3) {
   const scored = new Set(known.filter((k: any) => k.scored_at).map((k: any) => k.id));
   const fresh = uniq.filter(n => !scored.has(n.id));
   const profile = await profileOf(db, ws);
-  for (let i = 0; i < fresh.length; i += 15) {
-    const batch = fresh.slice(i, i + 15);
+  const nb: any[][] = [];
+  for (let i = 0; i < fresh.length; i += 15) nb.push(fresh.slice(i, i + 15));
+  await pool(nb, 6, async batch => {
     const res = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, noticeScorePrompt(profile, batch));
     const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));
     for (const n of batch) {
       const r = by.get(n.id);
       if (r) Object.assign(n, { sub_pwin: clamp(r.subPwin), role: String(r.role || '').slice(0, 200) || null, reasons: strs(r.reasons, 2), gaps: strs(r.gaps, 2), scored_at: new Date().toISOString() });
     }
-  }
+  });
   if (fresh.length) await db.upsert('sub_notices', fresh, 'workspace_id,id');
   await db.audit(ws, 'subnet', `SBA SUBNet: ${uniq.length} notices read, ${fresh.length} new`);
   return { read: uniq.length, fresh: fresh.length };
