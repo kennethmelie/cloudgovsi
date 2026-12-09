@@ -212,3 +212,6 @@ td small{display:block;color:var(--mute);font-size:12px}
 .fwsteps .chk{flex-wrap:wrap}
 .fwd{font-variant-numeric:tabular-nums;color:var(--mute);min-width:96px;font-size:13px}
 .fwsteps .fwul{margin-left:26px;color:var(--mute);list-style:disc}
+.fwodds b{font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:var(--blue)}
+.fwodds{margin:4px 0 6px}
+.fwplancard .fwul li{margin:6px 0}

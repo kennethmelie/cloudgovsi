@@ -2,8 +2,8 @@
 (() => {
 const C = window.CGS; const { S, $, esc } = C;
 const enc = encodeURIComponent;
-const U = { tab: 'playbook', data: null, sel: '', loading: false, err: '' };
-try { U.tab = localStorage.getItem('cgsi-fwtab') || 'playbook'; } catch (e) {}
+const U = { tab: 'playbook', data: null, sel: '', loading: false, err: '', cap: 1 };
+try { U.tab = localStorage.getItem('cgsi-fwtab') || 'playbook'; U.cap = Number(localStorage.getItem('cgsi-fwcap')) || 1; } catch (e) {}
 const LANEC = { setaside: '#00c875', cso: '#a25ddc', simplified: '#579bfc', state: '#037f4c', rfi: '#fdab3d', open: '#c4c4c4' };
 const lanePill = (k, n) => `<span class="pill" style="background:${LANEC[k] || '#c4c4c4'};min-width:0">${esc(n || k)}</span>`;
 const EFF = { low: '#00c875', medium: '#fdab3d', high: '#df2f4a' };
@@ -12,7 +12,7 @@ const ago = t => t ? new Date(t).toLocaleString() : 'never';
 
 async function fetchState() {
   U.loading = true; U.err = '';
-  try { U.data = await C.api('firstwin'); } catch (e) { U.err = e.message; }
+  try { U.data = await C.api('firstwin?capacity=' + U.cap); } catch (e) { U.err = e.message; }
   U.loading = false;
   const ids = Object.keys((U.data || {}).runbooks || {});
   if (!U.sel || !ids.includes(U.sel)) U.sel = ((U.data || {}).playbook?.focus || []).find(i => ids.includes(i)) || ids[0] || '';
@@ -52,6 +52,34 @@ function runbooks() {
   return h;
 }
 
+const pctBar = p => `<div class="pw"><span><i style="width:${p}%;background:${p >= 80 ? 'var(--green)' : p >= 50 ? 'var(--orange)' : 'var(--red)'}"></i></span><b>${p}%</b></div>`;
+const planRow = (x, i) => `<li>${lanePill(x.lane, U.data.lanes[x.lane])} <a href="#" data-fwrun="${esc(x.id)}">${esc(x.title)}</a> <span class="muted">· due ${esc(x.due || 'open')} · ${x.lane === 'rfi' ? 'no award, positions the follow-on' : x.pwin + '% pWin'} · ${x.effort} work day${x.effort === 1 ? '' : 's'}</span></li>`;
+function planCard(p, label, main) {
+  if (!p) return '';
+  const ids = p.order.map(x => x.id).join(',');
+  return `<div class="card fwplancard" style="--cc:${main ? 'var(--blue)' : 'var(--line)'}"><div class="muted">${esc(label)}</div>
+    <div class="fwodds"><b>${p.pAny}%</b> chance of at least one award</div>
+    <div class="meta"><span>${p.order.length} bid${p.order.length === 1 ? '' : 's'}</span><span>${p.effort} work days</span><span>${p.slack >= 60 ? 'plenty of' : p.slack} spare day${p.slack === 1 ? '' : 's'} at the tightest deadline</span><span>${p.expected} awards expected</span>${p.positioning ? `<span>${p.positioning} RFI response${p.positioning === 1 ? '' : 's'}</span>` : ''}</div>
+    <ol class="fwul">${p.order.map(planRow).join('')}</ol>
+    <div class="bar" style="margin:8px 0 0"><button class="${main ? 'pri' : 'ghost'}" data-fwplan="${esc(ids)}">Build runbooks and add this plan to Calendar &amp; tasks</button></div></div>`;
+}
+function scen() {
+  const Sx = U.data.scenarios; if (!Sx || !Sx.candidates) return '<div class="empty">No open bids to combine yet.</div>';
+  const caps = [[0.5, 'Half-time (you, part of each day)'], [1, 'One person full-time'], [2, 'Two people'], [3, 'Three people']];
+  let h = `<div class="bar"><label for="fwCap" class="muted">Capacity</label><select id="fwCap" style="width:auto">${caps.map(([v, l]) => `<option value="${v}" ${U.cap == v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <span class="muted">${Sx.checked.toLocaleString()} combinations of ${Sx.candidates} bids checked · ${Sx.feasible.toLocaleString()} fit the deadlines at this capacity</span></div>`;
+  h += `<p class="muted">${esc(Sx.note)} Work days per bid: set-aside or state proposal 5, full and open 6, simplified 3, CSO brief 3, RFI 1. Bids are worked in deadline order.</p>`;
+  h += `<div class="grid2">${planCard(Sx.recommended, 'Recommended: best odds per day of work', true)}${planCard(Sx.best, 'Maximum odds: everything that fits', false)}</div>`;
+  h += `<h3 class="gh">Odds versus work <small>each row is the best plan for that much effort; no other plan beats it</small></h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Work days</th><th>Chance of a first award</th><th>Bids, in deadline order</th><th></th></tr></thead><tbody>${Sx.efficient.map(p => `<tr><td data-l="Work days">${p.effort}</td><td data-l="Odds">${pctBar(p.pAny)}</td><td data-l="Bids">${p.order.map(x => esc(x.title.slice(0, 42))).join(' → ')}</td><td><button class="ghost" data-fwplan="${esc(p.order.map(x => x.id).join(','))}">Use plan</button></td></tr>`).join('')}</tbody></table></div>
+  <h3 class="gh">Best plan by number of bids</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Bids</th><th>Chance</th><th>Work days</th><th>Plan</th></tr></thead><tbody>${Sx.bySize.map(p => `<tr><td data-l="Bids">${p.size}</td><td data-l="Chance">${pctBar(p.pAny)}</td><td data-l="Work days">${p.effort}</td><td data-l="Plan">${p.order.map(x => esc(x.title.slice(0, 36))).join(' → ')}</td></tr>`).join('')}</tbody></table></div>
+  <h3 class="gh">Top 10 plans</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Chance</th><th>Work days</th><th>Spare days</th><th>Plan</th></tr></thead><tbody>${Sx.top.map((p, i) => `<tr><td data-l="#">${i + 1}</td><td data-l="Chance">${pctBar(p.pAny)}</td><td data-l="Work days">${p.effort}</td><td data-l="Spare">${p.slack >= 60 ? '60+' : p.slack}</td><td data-l="Plan">${p.order.map(x => esc(x.title.slice(0, 36))).join(' → ')}</td></tr>`).join('')}</tbody></table></div>`;
+  if (Sx.cannotFit.length) h += `<h3 class="gh">Can't fit at this capacity</h3><ul class="fwul">${Sx.cannotFit.map(c => `<li>${esc(c.title)} <span class="muted">· ${c.effort} work days needed, ${c.left} left before the deadline</span></li>`).join('')}</ul>`;
+  return h;
+}
+
 function list() {
   const L = U.data.shortlist || [];
   if (!L.length) return '<div class="empty">No open bids you can win as prime yet. Run a scan from Discover.</div>';
@@ -64,10 +92,10 @@ function render() {
   const ct = $('#ctFw'); if (ct && U.data) { const t = U.data.today; const n = Object.values(U.data.runbooks || {}).reduce((a, r) => a + r.steps.filter(s => !s.done && s.due <= t).length, 0); ct.textContent = n || ''; }
   if (!el || S.view !== 'firstwin') return;
   if (!U.data) { el.innerHTML = U.err ? `<div class="banner">${esc(U.err)}</div>` : '<div class="empty">Loading the first-win engine…</div>'; if (!U.loading && !U.err) fetchState(); return; }
-  const T = [['playbook', 'Playbook'], ['runbook', 'Runbooks', Object.keys(U.data.runbooks || {}).length], ['shortlist', 'Shortlist', (U.data.shortlist || []).length]];
-  el.innerHTML = `<div class="bar"><div class="stabs" role="tablist" style="margin:0;flex:1">${T.map(([k, l, n]) => `<button class="stab ${U.tab === k ? 'on' : ''}" role="tab" aria-selected="${U.tab === k}" data-fwtab="${k}">${l}<em>${n || ''}</em></button>`).join('')}</div>${U.data.playbook?.headline ? '<button class="ghost" id="fwAll">Rebuild playbook and runbooks</button>' : ''}</div>
+  const T = [['playbook', 'Playbook'], ['scenarios', 'Scenarios', U.data.scenarios ? U.data.scenarios.feasible : 0], ['runbook', 'Runbooks', Object.keys(U.data.runbooks || {}).length], ['shortlist', 'Shortlist', (U.data.shortlist || []).length]];
+  el.innerHTML = `<div class="bar"><div class="stabs" role="tablist" style="margin:0;flex:1">${T.map(([k, l, n]) => `<button class="stab ${U.tab === k ? 'on' : ''}" role="tab" aria-selected="${U.tab === k}" data-fwtab="${k}">${l}<em>${n || ''}</em></button>`).join('')}</div>${(U.data.shortlist || []).some(x => !x.hasRunbook) ? `<button class="ghost" id="fwEvery">Build runbooks for all ${(U.data.shortlist || []).filter(x => !x.hasRunbook).length} remaining bids</button>` : ''}${U.data.playbook?.headline ? '<button class="ghost" id="fwAll">Rebuild playbook</button>' : ''}</div>
   ${U.err ? `<div class="banner">${esc(U.err)}</div>` : ''}
-  ${U.tab === 'runbook' ? runbooks() : U.tab === 'shortlist' ? list() : playbook()}`;
+  ${U.tab === 'runbook' ? runbooks() : U.tab === 'shortlist' ? list() : U.tab === 'scenarios' ? scen() : playbook()}`;
 }
 
 async function build(id, btn) {
@@ -85,10 +113,16 @@ async function click(e) {
   const rq = t.closest('[data-fwreq]'); if (rq) { S.sel = rq.dataset.fwreq; C.go('contract'); return true; }
   if (t.id === 'fwAll') { t.disabled = true; t.textContent = 'Building: playbook, then runbooks in parallel (about a minute)…';
     try { const r = await C.api('firstwin', 'POST', { action: 'all' }); if (r.failed?.length) U.err = 'Some runbooks failed: ' + r.failed.join('; '); await fetchState(); } catch (err) { U.err = err.message; render(); } return true; }
+  if (t.id === 'fwEvery') { t.disabled = true; t.textContent = 'Writing runbooks, four at a time…';
+    try { const r = await C.api('firstwin', 'POST', { action: 'runbooks' }); if (r.failed?.length) U.err = `${r.built} of ${r.of} built. Failed: ` + r.failed.join('; '); await fetchState(); } catch (err) { U.err = err.message; render(); } return true; }
+  const pl = t.closest('[data-fwplan]'); if (pl) { const ids = pl.dataset.fwplan.split(',').filter(Boolean); pl.disabled = true;
+    try { for (const id of ids) { pl.textContent = `Working on ${ids.indexOf(id) + 1} of ${ids.length}…`; if (!U.data.runbooks[id]) await C.api('firstwin', 'POST', { action: 'runbook', id }); await C.api('firstwintasks', 'POST', { id }); }
+      await C.load(); await fetchState(); U.err = ''; C.note?.(`${ids.length} runbooks are in Calendar & tasks.`); } catch (err) { U.err = err.message; render(); } return true; }
   if (t.id === 'fwCopyQ') { try { await navigator.clipboard.writeText([...document.querySelectorAll('#fwQ li')].map((l, i) => `${i + 1}. ${l.textContent}`).join('\n')); t.textContent = 'Copied'; } catch (x) { t.textContent = 'Select and copy'; } return true; }
   return false;
 }
 document.addEventListener('change', async e => {
+  if (e.target.id === 'fwCap') { U.cap = Number(e.target.value) || 1; try { localStorage.setItem('cgsi-fwcap', U.cap); } catch (x) {} fetchState(); return; }
   const c = e.target.closest?.('[data-fwstep]'); if (!c) return;
   const rb = U.data.runbooks[c.dataset.rb]; const s = rb && rb.steps.find(x => x.id === c.dataset.fwstep); if (s) s.done = c.checked; render();
   try { await C.api('firstwin/' + enc(c.dataset.rb), 'PATCH', { step: c.dataset.fwstep, done: c.checked }); } catch (err) { U.err = err.message; render(); }
@@ -102,5 +136,5 @@ window.CGSX = {
   async click(e) { if (S.view === 'firstwin' && await click(e)) return true; return X.click ? X.click(e) : false; },
 };
 // Badge: count of runbook steps due today or late.
-setTimeout(() => { if (C.token) C.api('firstwin').then(d => { U.data = d; render(); }).catch(() => {}); }, 2500);
+setTimeout(() => { if (C.token) C.api('firstwin?capacity=' + U.cap).then(d => { U.data = d; render(); }).catch(() => {}); }, 2500);
 })();

@@ -169,11 +169,11 @@ async function openOpps(db: Db, ws: string, today: string) {
   return db.select<Opportunity>('opportunities', `select=*&workspace_id=eq.${ws}&scored_at=not.is.null&or=(due.is.null,due.gte.${today})&limit=1000`);
 }
 
-export async function firstWinState(db: Db, ws: string) {
+export async function firstWinState(db: Db, ws: string, capacity = 1) {
   const today = ymd(new Date());
   const [opps, st] = await Promise.all([openOpps(db, ws, today), stateOf(db, ws)]);
   const list = shortlist(opps, today).map(x => ({ id: x.o.id, title: x.o.title, agency: x.o.agency, source: x.o.source, due: x.o.due, pwin: x.o.pwin, setAside: x.o.set_aside, type: x.o.type, url: x.o.url, stage: x.o.stage, lane: x.lane, laneName: LANES[x.lane], left: x.left, index: x.index, hasRunbook: !!(st.runbooks || {})[x.o.id] }));
-  return { shortlist: list, playbook: st.playbook || {}, playbookAt: st.playbook_at, runbooks: st.runbooks || {}, lanes: LANES, today };
+  return { shortlist: list, playbook: st.playbook || {}, playbookAt: st.playbook_at, runbooks: st.runbooks || {}, lanes: LANES, today, scenarios: scenarios(shortlist(opps, today), today, capacity) };
 }
 
 export async function buildPlaybook(env: Env, db: Db, ws: string) {
@@ -264,4 +264,70 @@ export async function runbookToTasks(db: Db, ws: string, id: string, email: stri
   if (rows.length) await db.insert('tasks', rows);
   await db.audit(ws, 'first-win', `${rows.length} runbook steps added to tasks for ${id}`);
   return { added: rows.length };
+}
+
+/* ---------- scenarios: every combination of shortlisted bids ---------- */
+
+/** Rough effort in working days to produce a compliant response, by lane. */
+export const EFFORT: Record<Lane, number> = { setaside: 5, open: 6, simplified: 3, state: 5, cso: 3, rfi: 1 };
+
+type Cand = { id: string; title: string; due: string | null; lane: Lane; p: number; effort: number; left: number };
+
+/**
+ * Checks every subset of the shortlist (2^n, n ≤ 14). A subset is feasible when, working the bids in
+ * deadline order, the effort due by each deadline fits the working days available before it
+ * (capacity = effort-days per calendar day). Chance of at least one award = 1 − Π(1 − pWin);
+ * RFIs and sources-sought notices produce no award, so they count as positioning, not as a win.
+ */
+export function scenarios(list: ReturnType<typeof shortlist>, today: string, capacity = 1, max = 14) {
+  const C: Cand[] = list.slice(0, max).map(x => ({
+    id: x.o.id, title: x.o.title, due: x.o.due || null, lane: x.lane,
+    p: x.lane === 'rfi' ? 0 : (x.o.pwin || 0) / 100,
+    effort: EFFORT[x.lane],
+    left: x.o.due ? Math.max(0, daysBetween(today, x.o.due) - 1) : 60,
+  })).sort((a, b) => a.left - b.left);
+  const n = C.length; const all: any[] = [];
+  for (let m = 1; m < 1 << n; m++) {
+    let used = 0, ok = true, miss = 1, effort = 0, slack = Infinity; const ids: number[] = [];
+    for (let i = 0; i < n; i++) if (m & (1 << i)) {
+      ids.push(i); used += C[i].effort; effort += C[i].effort; miss *= 1 - C[i].p;
+      const room = C[i].left * capacity - used; slack = Math.min(slack, room);
+      if (room < 0) { ok = false; break; }
+    }
+    if (!ok) continue;
+    const pAny = 1 - miss;
+    all.push({ m, ids, pAny, effort, slack, positioning: ids.filter(i => C[i].lane === 'rfi').length });
+  }
+  const rank = (a: any, b: any) => b.pAny - a.pAny || a.effort - b.effort || b.slack - a.slack;
+  all.sort(rank);
+  const view = (s: any) => ({
+    pAny: Math.round(s.pAny * 1000) / 10, expected: Math.round(s.ids.reduce((t: number, i: number) => t + C[i].p, 0) * 100) / 100,
+    effort: s.effort, slack: Math.round(s.slack * 10) / 10, positioning: s.positioning,
+    order: s.ids.map((i: number) => ({ id: C[i].id, title: C[i].title, due: C[i].due, lane: C[i].lane, pwin: Math.round(C[i].p * 100), effort: C[i].effort })),
+  });
+  // Best portfolio for each size (1 bid, 2 bids, …): the frontier between effort and odds.
+  const bySize: any[] = [];
+  for (let k = 1; k <= n; k++) { const b = all.find(s => s.ids.length === k); if (b) bySize.push({ size: k, ...view(b) }); }
+  // Efficient set: no other feasible plan has higher odds for the same or less effort.
+  const eff: any[] = []; let bestP = 0;
+  for (const s of [...all].sort((a, b) => a.effort - b.effort || b.pAny - a.pAny)) if (s.pAny > bestP + 1e-9) { eff.push(view(s)); bestP = s.pAny; }
+  // Bids that can't fit at all even alone.
+  const solo = C.filter((c, i) => !all.some(s => s.ids.length === 1 && s.ids[0] === i)).map(c => ({ id: c.id, title: c.title, due: c.due, effort: c.effort, left: c.left }));
+  // Sweet spot: keep adding bids along the efficient set while each extra working day buys at least 1.5 points of odds.
+  let rec = eff[0] || null;
+  for (let i = 1; i < eff.length; i++) { const gain = (eff[i].pAny - eff[i - 1].pAny) / Math.max(1, eff[i].effort - eff[i - 1].effort); if (gain >= 1.5) rec = eff[i]; else break; }
+  return {
+    recommended: rec, capacity, candidates: C.length, checked: (1 << n) - 1, feasible: all.length,
+    best: all[0] ? view(all[0]) : null, top: all.slice(0, 10).map(view), bySize, efficient: eff, cannotFit: solo,
+    note: 'Odds assume each bid is decided independently and use the model pWin; treat them as a ranking aid, not a forecast.',
+  };
+}
+
+/** Builds runbooks for every shortlisted bid (or only those missing one), four at a time. */
+export async function buildAllRunbooks(env: Env, db: Db, ws: string, onlyMissing = true) {
+  const today = ymd(new Date());
+  const [opps, st] = await Promise.all([openOpps(db, ws, today), stateOf(db, ws)]);
+  const ids = shortlist(opps, today).map(x => x.o.id).filter(i => !onlyMissing || !st.runbooks[i]);
+  const res = await pool<string, unknown>(ids, 4, id => buildRunbook(env, db, ws, id));
+  return { built: res.filter(r => r.status === 'fulfilled').length, of: ids.length, failed: res.filter(r => r.status === 'rejected').map((r: any) => String(r.reason?.message || r.reason).slice(0, 160)) };
 }
