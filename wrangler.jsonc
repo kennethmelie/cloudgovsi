@@ -16,8 +16,8 @@
   // Alert email, sent only to addresses verified in Cloudflare Email Routing.
   "send_email": [{ "name": "MAILER" }],
   "observability": { "enabled": true },
-  // Daily scan of all three sources at 11:17 UTC (6:17 AM Eastern).
-  "triggers": { "crons": ["17 11 * * *"] },
+  // Daily scan at 11:17 UTC (6:17 AM Eastern); campaign packages are prepared every 10 minutes.
+  "triggers": { "crons": ["17 11 * * *", "*/10 * * * *"] },
   "vars": {
     "SUPABASE_URL": "https://dnaevwrtftxgdgnhiyqf.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_m9fTewz1OARFzHu1uJU9hg_KXGBM-qV",

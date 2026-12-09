@@ -4,6 +4,7 @@ import { notify, settingsOf } from './notify';
 import { scan } from './pipeline';
 import { scanSubnet, scoreSubs } from './sub';
 import { buildAll } from './firstwin';
+import { campaignDaily } from './campaign';
 import { pageText } from './sources/browser';
 import { samDescription } from './sources/sam';
 import { Env, Opportunity } from './types';
@@ -78,7 +79,10 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   if (amended.length) lines.push('Amendments detected:', ...amended.map(a => '- ' + a), '');
   if (stale.length) lines.push(`Stale pursuits (no change in ${s.stale_days || 14} days):`, ...stale.map(o => `- ${o.title} (${o.stage})`), '');
   if (lapsed.length) lines.push('Moved to No bid after the deadline passed:', ...lapsed.map(o => '- ' + o.title), '');
+  let camp = '';
+  try { camp = await campaignDaily(env, db, ws); } catch (e: any) { camp = 'Campaign: ' + String(e?.message || e).slice(0, 120); }
   if (firstWin) lines.push(firstWin, '');
+  if (camp) lines.push(camp, '');
   lines.push('Scans: ' + Object.entries(report).map(([k, v]) => `${k} ${v}`).join('; ') + `; SBA SUBNet ${subnet}`);
 
   const worthSending = fresh.length || subFresh.length || dueSoon.length || tasksSoon.length || amended.length || stale.length || lapsed.length;

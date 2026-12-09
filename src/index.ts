@@ -4,6 +4,7 @@ import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } f
 import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteList, riskReview, trackRecompete } from './agents';
 import { daily } from './daily';
 import { requestSignin } from './signin';
+import { answerAndRedraft, approve, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
 import { deleteDoc, downloadDoc, uploadDoc } from './docs';
@@ -156,6 +157,20 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     }
     case 'PATCH firstwin': return json(await setStep(db, ws, id, String(body.step || ''), !!body.done));
     case 'POST firstwintasks': return json(await runbookToTasks(db, ws, String(body.id || ''), me.email));
+    case 'GET campaign': return json(await campaignState(db, ws));
+    case 'PUT campaign': return json(await saveSettings(db, ws, body, me.email));
+    case 'POST campaign': {
+      const a = String(body.action || '');
+      if (a === 'run') { const plan = await planDay(db, ws, true); const work = await workQueue(env, db, ws, Math.min(6, Math.max(1, Number(body.max) || 3))); return json({ plan, work }); }
+      if (a === 'work') return json(await workQueue(env, db, ws, Math.min(6, Math.max(1, Number(body.max) || 3))));
+      const oid = String(body.id || '');
+      if (a === 'evaluate') return json(await evaluate(db, ws, oid));
+      if (a === 'approve') return json(await approve(db, ws, oid, me.email, body));
+      if (a === 'reject') return json(await reject(db, ws, oid, me.email, String(body.reason || '')));
+      if (a === 'submitted') return json(await recordSubmitted(db, ws, oid, me.email, String(body.confirmation || ''), body.selfSubmitted === true));
+      if (a === 'answers') return json(await answerAndRedraft(env, db, ws, oid, body.answers || {}));
+      throw new HttpError(400, 'Unknown campaign action.');
+    }
     case 'GET recompetes': return json(await recompeteList(db, ws));
     case 'POST recompetes': return json({ id: await trackRecompete(env, db, ws, body || {}) });
     case 'POST tasks': {
@@ -300,7 +315,10 @@ export default {
   },
 
   /** Morning run: scans, amendment watch, stale and lapsed pursuits, reminders and the digest. */
-  async scheduled(_ev: ScheduledEvent, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(daily(env, new Db(env, 'service'), env.DEFAULT_WORKSPACE_ID).catch(e => console.error('daily', e)));
+  async scheduled(ev: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+    const db = new Db(env, 'service');
+    // Every 10 minutes: prepare the next campaign packages. Once a day: the full morning run.
+    if (ev.cron === '*/10 * * * *') { ctx.waitUntil(workQueue(env, db, env.DEFAULT_WORKSPACE_ID, 3).catch(e => console.error('campaign queue', e))); return; }
+    ctx.waitUntil(daily(env, db, env.DEFAULT_WORKSPACE_ID).catch(e => console.error('daily', e)));
   },
 };
