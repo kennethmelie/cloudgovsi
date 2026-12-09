@@ -65,11 +65,11 @@ async function launch(env: Env) {
 /**
  * Reads a public page and returns its visible text plus every link on it, so each listing can
  * point at its own page. Server-rendered pages are fetched directly; pages that need JavaScript
- * (such as sam.gov search) open in Cloudflare Browser Rendering, with retries.
+ * (sam.gov search, NJSTART) open in Cloudflare Browser Rendering, with retries.
  * If keywords are given and the page has a search box, they are typed into it (browser only).
  */
 export async function snapshot(env: Env, url: string, keywords = ''): Promise<Snapshot> {
-  if (!keywords && !/^https:\/\/sam\.gov\//.test(url)) {
+  if (!keywords && !/^https:\/\/(sam\.gov|www\.njstart\.gov)\//.test(url)) {
     const quick = await fetchSnapshot(url);
     if (quick) return quick;
   }
