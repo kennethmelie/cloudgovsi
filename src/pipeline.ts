@@ -53,7 +53,7 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
 
 /** Saves listings for one source: new ones are scored, known ones left alone. */
 async function saveListings(env: Env, db: Db, ws: string, source: Source, listings: Listing[]) {
-  const opps = listings.map(l => toOpp(ws, source, l));
+  const opps = [...new Map(listings.map(l => toOpp(ws, source, l)).map(o => [o.id, o])).values()];
   const ids = opps.map(o => enc(`"${o.id}"`)).join(',');
   const known = ids ? await db.select('opportunities', `select=id,scored_at&workspace_id=eq.${ws}&id=in.(${ids})`) : [];
   const scored = new Set(known.filter((k: any) => k.scored_at).map((k: any) => k.id));
@@ -78,6 +78,8 @@ export async function ingestEmail(env: Env, db: Db, ws: string, source: Source, 
 
 /** Scores a batch with Claude and writes the results. */
 export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportunity[]) {
+  // The same notice can come back under several NAICS codes; save each one once.
+  opps = [...new Map(opps.map(o => [o.id, o])).values()];
   const profile = await profileOf(db, ws);
   for (let i = 0; i < opps.length; i += 12) {
     const batch = opps.slice(i, i + 12);
@@ -85,7 +87,8 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
     const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));
     const rows = batch.map(o => {
       const r = by.get(o.id);
-      if (!r) return o;
+      // Every row in one save must carry the same columns; unscored rows get empty scores.
+      if (!r) return { ...o, pwin: null, requires_subcontracting: null, set_aside_ok: null, reasons: [], gaps: [], scored_at: null };
       return {
         ...o,
         pwin: Math.max(0, Math.min(100, Math.round(Number(r.pwin) || 0))),
