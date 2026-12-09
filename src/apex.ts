@@ -12,6 +12,7 @@ import { Db } from './db';
 import { profileOf } from './pipeline';
 import { vaultState } from './vault';
 import { HttpError } from './types';
+import { readinessState, refreshEvents } from './readiness';
 
 export const PROGRAM = {
   source: 'https://business.defense.gov/Engage/News/Article/4354154/apex-accelerators-release-program-impact-data-highlighting-strategic-progress/',
@@ -268,12 +269,16 @@ async function facts(db: Db, ws: string) {
 
 export async function apexState(db: Db, ws: string) {
   const f = await facts(db, ws);
+  let events: any[] = f.rel.events || [];
+  try { events = await refreshEvents(db, ws, f.rel); } catch (e) { console.error('apex events', e); }
+  const readiness2 = await readinessState(db, ws);
   const a = assess(f);
   const today = f.today;
   const center = f.rel.center ? f.rel : { ...(CENTERS[String(f.profile.state || 'NJ').toUpperCase()] || {}), ...f.rel };
   const won = f.opps.filter((o: any) => o.stage === 'won');
   return {
     financing: { products: FINANCING, links: FINANCING_LINKS, bids: f.opps.filter((o: any) => ['write', 'ready', 'submitted', 'won'].includes(o.stage)).map((o: any) => { const v = parseValue(Number(o.award_amount) || 0, o.value_estimate, o.summary); return { id: o.id, title: o.title, stage: o.stage, value: v, plan: financingFor(v) }; }).filter((b: any) => b.plan).sort((a: any, b: any) => (b.stage === 'won' ? 1 : 0) - (a.stage === 'won' ? 1 : 0) || b.value - a.value).slice(0, 8) },
+    events, certifications: readiness2.certifications, nj: readiness2.nj,
     program: PROGRAM, criticalTech: CRITICAL_TECH, kinds: KINDS, statuses: STATUSES, centers: CENTERS,
     relationship: center, readiness: a, engagements: f.eng,
     upcoming: f.eng.filter((e: any) => e.next_date && !e.done && e.next_date >= today).sort((x: any, y: any) => x.next_date.localeCompare(y.next_date)).slice(0, 5),

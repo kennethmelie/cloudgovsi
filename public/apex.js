@@ -42,6 +42,9 @@ function view() {
       ${D.upcoming.length ? `<div class="cgcard"><h4>Coming up</h4><ul class="fwul">${D.upcoming.map(u => `<li><b>${esc(u.next_date)}</b> ${esc(u.next_step || u.topic)}</li>`).join('')}</ul></div>` : ''}
     </div>
   </div>
+  ${eventsCard(D)}
+  ${certCard(D)}
+  ${capCard()}
   ${finCard(D.financing)}
   <div class="cgcard"><h4>Log a session or request</h4>
     <div class="bar"><select id="axKind" style="width:auto">${Object.entries(KIND).filter(([k]) => k !== 'award_report').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input id="axDay" type="date" value="${new Date().toLocaleDateString('en-CA')}" style="width:auto"><input id="axTopic" placeholder="What it was about" style="flex:2"></div>
@@ -50,6 +53,28 @@ function view() {
   <div class="cgcard"><h4>History <small class="muted">${D.engagements.length}</small></h4>
     ${D.engagements.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Topic</th><th>Next</th><th></th></tr></thead><tbody>${D.engagements.map(e => `<tr><td data-l="Date" class="nowrap">${esc(e.day)}</td><td data-l="Kind">${esc(KIND[e.kind] || e.kind)}</td><td data-l="Topic" class="nm">${esc(e.topic)}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</td><td data-l="Next">${e.next_step ? `${esc(e.next_step)}${e.next_date ? ` <small class="muted">${esc(e.next_date)}</small>` : ''}${e.done ? ' ✓' : ''}` : '—'}</td><td class="nowrap">${e.next_step && !e.done ? `<button class="ghost" data-axdone="${e.id}">Done</button> ` : ''}<button class="ghost" data-axdel="${e.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing logged yet. Log each counseling session, proposal review and event; it keeps your history in one place and feeds the counselor brief.</p>'}</div>
   <p class="muted">What centers do: ${P.services.map(esc).join(' · ')}. What they ask of clients: ${P.clientDuties.map(esc).join(' · ')}. APEX bid-match emails sent to your workspace bid inbox are read onto the board automatically.</p>`;
+}
+
+function eventsCard(D) {
+  const ev = D.events || [];
+  return `<div class="cgcard"><h4>Upcoming training at ${esc(D.relationship?.center || 'your center')} <small class="muted">free; read from the center's event calendar each day</small></h4>
+  ${ev.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Session</th><th>Register by</th><th></th></tr></thead><tbody>${ev.map(e => `<tr><td data-l="Date" class="nowrap">${esc(e.date)}<small class="muted"> ${esc(e.time || '')}</small></td><td data-l="Session" class="nm">${esc(e.title)}<small>${esc(e.topics || '')}</small></td><td data-l="Register by" class="nowrap">${esc(e.deadline || '')}</td><td class="nowrap"><a class="btn ghost" href="${esc(e.url)}" target="_blank" rel="noopener">Sign up</a> <button class="ghost" data-axplan="${esc(e.id)}">Add to my log</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No upcoming events found yet.</p>'}
+  <div class="bar"><button class="ghost" id="axEvents">Check the calendar now</button></div></div>`;
+}
+
+function certCard(D) {
+  const C2 = D.certifications, N = D.nj; if (!C2 || !N) return '';
+  return `<div class="apx-grid"><div class="cgcard"><h4>SBA certifications (MySBA Certifications) <small class="muted">${C2.smallBusinessSetAsides} small business set-asides open to you now</small></h4>
+    <div class="scroll"><table class="stack"><thead><tr><th>Certification</th><th>Bids on your board it opens</th><th>Who qualifies</th></tr></thead><tbody>${C2.certs.map(c => `<tr><td data-l="Certification" class="nm"><a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.name)}</a>${c.held ? ' ✓' : ''}<small>${esc(c.gives)}</small></td><td data-l="Bids"><b>${c.bids}</b></td><td data-l="Who qualifies"><small>${esc(c.who)}</small></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted">Eligibility is decided by SBA on certify.sba.gov; ask your counselor which ones fit before applying.</p></div>
+  <div class="cgcard"><h4>New Jersey state contracting <small class="muted">${N.done} of ${N.steps.length} ready · ${N.njBids} NJSTART bids tracked</small></h4>
+    <ul class="apx-checks">${N.steps.map(x => `<li><span class="m ${x.done ? 'pass' : 'warn'}">${x.done ? '✓' : '!'}</span><div><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.name)}</a></div></li>`).join('')}</ul></div></div>`;
+}
+
+function capCard() {
+  return `<div class="cgcard"><h4>Capability statement <small class="muted">one page, written from your profile and documents</small></h4>
+  <div class="bar"><input id="axCapAgency" placeholder="Tailor to an agency (optional), e.g. Department of Veterans Affairs" style="flex:2"><button class="pri" id="axCap">Draft capability statement</button></div>
+  <p class="muted">Opens a printable page: save it as PDF, then upload it to the vault's capability statement slot. Anything missing (past performance, proof for a differentiator) is listed on the draft, not invented.</p></div>`;
 }
 
 function finCard(F) {
@@ -86,6 +111,9 @@ function editForm(D) {
 async function click(e) {
   const t = e.target;
   const act = async (fn, ok) => { try { await fn(); U.msg = ok; U.err = ''; } catch (err) { U.err = err.message; U.msg = ''; } U.d = null; view(); };
+  if (t.id === 'axCap') { t.disabled = true; t.textContent = 'Drafting…'; download('capability?agency=' + encodeURIComponent($('#axCapAgency').value || ''), 'capability-statement.html').catch(err => { U.err = err.message; view(); }).finally(() => { t.disabled = false; t.textContent = 'Draft capability statement'; }); return true; }
+  if (t.id === 'axEvents') { t.disabled = true; await act(() => C.api('apexevents', 'POST'), 'Calendar checked.'); return true; }
+  const pl = t.closest('[data-axplan]'); if (pl) { const e = (U.d.events || []).find(x => x.id === pl.dataset.axplan); if (e) await act(() => C.api('apex', 'POST', { kind: 'training', topic: e.title, next_step: 'Attend (signed up on the center calendar)', next_date: e.date, notes: [e.time, e.url].filter(Boolean).join(' · ') }), 'Added to your log with the date.'); return true; }
   if (t.id === 'axEdit') { U.edit = !U.edit; view(); return true; }
   if (t.id === 'axBrief') { download('apexbrief', 'apex-brief.html').catch(err => { U.err = err.message; view(); }); return true; }
   if (t.id === 'axReport') { download('apexreport', 'apex-award-report.csv').catch(err => { U.err = err.message; view(); }); return true; }
