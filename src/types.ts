@@ -16,8 +16,22 @@ export interface Env {
   INBOUND_OWNER_ADDRESSES?: string;
 }
 
-export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'Grants.gov' | 'Recompete';
-export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave', 'Grants.gov', 'Recompete'];
+export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'Grants.gov' | 'Recompete' | 'Other';
+export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave', 'Grants.gov', 'Recompete', 'Other'];
+
+/** Which source a solicitation link belongs to, from its host. */
+export function sourceForUrl(u: string): Source {
+  let h = '';
+  try { h = new URL(u).hostname.toLowerCase(); } catch { return 'Other'; }
+  const is = (d: string) => h === d || h.endsWith('.' + d);
+  if (is('sam.gov')) return 'SAM.gov';
+  if (is('njstart.gov') || is('nj.gov') || is('state.nj.us')) return 'NJSTART';
+  if (is('publicpurchase.com')) return 'Public Purchase';
+  if (is('ionwave.net')) return 'IonWave';
+  if (is('grants.gov')) return 'Grants.gov';
+  if (is('usaspending.gov')) return 'Recompete';
+  return 'Other';
+}
 /** Sources the scanner reads on a schedule. */
 export const SCANNED: Source[] = ['SAM.gov', 'NJSTART', 'Grants.gov'];
 /** Sources that arrive by email rather than by scanning. */

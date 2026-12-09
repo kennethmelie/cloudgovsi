@@ -15,6 +15,7 @@ Built to close the gaps with CLEATUS (cleat.ai), using public data and Claude, w
 | Area | What CloudGovSI does |
 |---|---|
 | Sources | SAM.gov, NJSTART and Grants.gov scanned each morning; Public Purchase and IonWave (e.g. KU eBids) bid emails as they arrive; recompete forecasts from USAspending |
+| Check a solicitation | Paste any solicitation link (or its text) into one dialog: pWin as prime, every requirement by area with met / gap / confirm, key dates, then one click to have Claude fill the application |
 | Qualification | Prime-only pWin with a 70–100% bar; weighted go / no-go agent with conditions to bid |
 | Market intel | Comparable past awards, likely incumbent, competitors and price benchmarks from USAspending.gov |
 | Capture | Kanban and table boards, owner and value per pursuit, capture plan (win themes, discriminators, ghosting, risks), milestones counted back from the due date, tasks, notes, calendar |

@@ -107,7 +107,7 @@ export async function scan(env: Env, db: Db, ws: string, sources: Source[], naic
   const grantKw: string[] = Array.isArray(prof.grantKeywords) ? prof.grantKeywords.map(String).filter(Boolean) : [];
   for (const source of sources) {
     if (EMAIL_SOURCES.includes(source)) { report[source] = 'Arrives by email; nothing to scan'; continue; }
-    if (source === 'Recompete') { report[source] = 'Added from the Recompetes view'; continue; }
+    if (source === 'Recompete' || source === 'Other') { report[source] = 'Added by link'; continue; }
     const [run] = await db.insert('scan_runs', { workspace_id: ws, source });
     try {
       const r = await saveListings(env, db, ws, source, await readListings(env, source, naics, keywords, grantKw));

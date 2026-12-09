@@ -9,7 +9,7 @@ import { createKey, workspaceForKey } from './keys';
 import { mcp } from './mcp';
 import { notify, settingsOf } from './notify';
 import { checkSender, emailSnapshot } from './sources/email';
-import { Env, HttpError, Opportunity, SCANNED, Source, SOURCES } from './types';
+import { Env, HttpError, Opportunity, SCANNED, Source, SOURCES, sourceForUrl } from './types';
 
 const STAGES = ['new', 'qualify', 'write', 'ready', 'submitted', 'nobid', 'won', 'lost'];
 const file = (bytes: Uint8Array | string, name: string, type: string) => new Response(bytes, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name.replace(/[^\w .-]/g, '_')}"`, 'cache-control': 'no-store' } });
@@ -73,6 +73,26 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST add': {
       const source = SOURCES.includes(body.source) ? body.source : 'SAM.gov';
       return json({ ids: await addOne(env, db, ws, source, String(body.url || ''), String(body.text || '').slice(0, 200000)) });
+    }
+    case 'POST check': {
+      // One step from a link: read it, score pWin as prime, extract every requirement.
+      const link = String(body.url || '').trim();
+      const text = String(body.text || '').slice(0, 200000);
+      if (!/^https:\/\/[^\s]+$/.test(link) && !text) throw new HttpError(400, 'Paste an https link to the solicitation.');
+      const source: Source = SOURCES.includes(body.source) ? body.source : link ? sourceForUrl(link) : 'Other';
+      let ids: string[];
+      try { ids = await addOne(env, db, ws, source, link, text); }
+      catch (e: any) {
+        if (!text && /publicpurchase\.com|ionwave\.net/.test(link)) throw new HttpError(422, 'That page is behind the portal sign-in. Open it yourself, copy the solicitation text, and paste it in the box.');
+        throw e;
+      }
+      const id = ids[0];
+      let reqError = '';
+      try { await extractRequirements(env, db, ws, id); } catch (e: any) { reqError = String(e?.message || e).slice(0, 200); }
+      const [o] = await db.select('opportunities', `select=${OPP_COLS}&${f}&id=eq.${enc(id)}`);
+      const [rq] = await db.select('requirements', `select=overview,tabs&${f}&opportunity_id=eq.${enc(id)}`);
+      await db.audit(ws, 'check', `${id} from ${link || 'pasted text'} (${me.email})`);
+      return json({ opportunity: o, requirements: rq || null, others: ids.slice(1), reqError });
     }
     case 'POST score': {
       const want: string[] = Array.isArray(body.ids) ? body.ids.map(String) : [];

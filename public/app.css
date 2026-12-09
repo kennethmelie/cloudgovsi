@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#181b34);--panel:light-dark(#f6f7fb,#22264a);--line:light-dark(#d0d4e4,#3a3f66);--ink:light-dark(#323338,#e6e9ef);--mute:light-dark(#676879,#a6a9c3);--blue:#0073ea;--green:#00c875;--orange:#fdab3d;--red:#df2f4a;--purple:#a25ddc;--grey:#c4c4c4;--sky:#579bfc;--rail:light-dark(#ffffff,#1d2142)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -153,3 +154,29 @@ td.cell .pill{width:100%;border-radius:0}
 .mail{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
 details summary{cursor:pointer;color:var(--blue);margin:6px 0}
 @media(max-width:600px){.task{grid-template-columns:1fr auto}.task small{grid-column:1}.hbar{grid-template-columns:90px minmax(0,1fr) 32px}}
+dialog.check{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:14px;padding:0;background:var(--bg);color:var(--ink);box-shadow:0 30px 80px -20px #000a}
+dialog.check::backdrop{background:#0b1437b3}
+.ck-head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
+.ck-head h2{margin:0;font-size:22px;letter-spacing:-.01em}
+.ck-head button{margin-left:auto}
+.ck-body{padding:18px 20px 22px}
+.ck-form{display:grid;gap:10px}
+.ck-steps{display:grid;gap:8px;margin:18px 0}
+.ck-steps div{display:flex;gap:10px;align-items:center;color:var(--mute)}
+.ck-steps div::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--line);flex:none}
+.ck-steps div.now{color:var(--ink);font-weight:600}
+.ck-steps div.now::before{border-color:var(--blue);border-top-color:transparent;animation:ckspin .8s linear infinite}
+.ck-steps div.done{color:var(--ink)}
+.ck-steps div.done::before{background:var(--green);border-color:var(--green)}
+@keyframes ckspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ck-steps div.now::before{animation:none}}
+.ck-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+.ck-top h3{margin:0;font-size:20px;line-height:1.25}
+.ck-pwin{text-align:right;font-weight:800;font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.ck-pwin small{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:4px}
+.ck-area{border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.ck-area summary{display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;font-weight:600;color:var(--ink);margin:0}
+.ck-area summary span{margin-left:auto;display:flex;gap:4px}
+.ck-area .req{padding:8px 12px}
+.ck-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:600px){.ck-top{grid-template-columns:1fr}.ck-pwin{text-align:left;font-size:44px}}
