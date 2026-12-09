@@ -14,7 +14,7 @@ let sb = null, token = '', inbound = '';
 async function api(path, method = 'GET', body) {
   const r = await fetch('/api/' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { await sb.auth.signOut(); showGate(); }
+  if (r.status === 401) { const why = j.error || 'Your session ended.'; await sb.auth.signOut(); showGate(); $('#gateMsg').textContent = why + ' Ask for a new code.'; }
   if (!r.ok) throw new Error(j.error || 'Request failed');
   return j;
 }
