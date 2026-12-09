@@ -203,11 +203,11 @@ td small{display:block;color:var(--mute);font-size:12px}
 .fwchips{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding-bottom:4px}
 .fwchips button{flex:none;white-space:nowrap}
 .fwsteps{list-style:none;margin:0 0 20px;padding:0;border-left:3px solid var(--line)}
-.fwsteps li{position:relative;padding:8px 0 10px 18px}
-.fwsteps li::before{content:"";position:absolute;left:-8px;top:14px;width:13px;height:13px;border-radius:50%;background:var(--bg);border:3px solid var(--line)}
-.fwsteps li.done::before{background:var(--green);border-color:var(--green)}
-.fwsteps li.late::before{border-color:var(--red)}
-.fwsteps li.now::before{border-color:var(--blue);background:var(--blue)}
+.fwsteps>li{position:relative;padding:8px 0 10px 18px}
+.fwsteps>li::before{content:"";position:absolute;left:-8px;top:14px;width:13px;height:13px;border-radius:50%;background:var(--bg);border:3px solid var(--line)}
+.fwsteps>li.done::before{background:var(--green);border-color:var(--green)}
+.fwsteps>li.late::before{border-color:var(--red)}
+.fwsteps>li.now::before{border-color:var(--blue);background:var(--blue)}
 .fwsteps li.done b{text-decoration:line-through;opacity:.6}
 .fwsteps .chk{flex-wrap:wrap}
 .fwd{font-variant-numeric:tabular-nums;color:var(--mute);min-width:96px;font-size:13px}
