@@ -122,13 +122,13 @@ export async function dhsForecast(naics: string[]): Promise<Listing[]> {
 
 const AG = 'https://ag-dashboard.acquisitiongateway.gov/api/v3.0/resources/forecast-search';
 /** GSA Acquisition Gateway forecast (16 agencies, VA included): searched by your NAICS codes, optionally one agency. */
-export async function gatewayForecast(naics: string[], agency = '', maxPages = 8): Promise<Listing[]> {
+export async function gatewayForecast(naics: string[], agency = '', maxPages = 12): Promise<Listing[]> {
   const first: any = await (await fetch(AG + '?page=0', { headers: UAH, signal: AbortSignal.timeout(30000) })).json();
   const opts = first?.filters?.field_naics_code_target_id?.options || [];
   const tids = opts.filter((o: any) => naics.includes(String(o.name).slice(0, 6))).map((o: any) => o.tid);
   const agName = agency ? (first?.filters?.field_result_id_target_id?.options || []).find((o: any) => String(o.tid) === agency)?.name : '';
   const q = tids.map((t: string) => 'field_naics_code_target_id[]=' + t).join('&');
-  const base = agency && !tids.length ? 'field_result_id_target_id=' + agency : q;
+  const base = [agency ? 'field_result_id_target_id=' + encodeURIComponent(agency) : '', q].filter(Boolean).join('&');
   const out: Listing[] = [];
   for (let p = 0; p < maxPages; p++) {
     const j: any = p === 0 && !base ? first : await (await fetch(AG + '?' + base + '&page=' + p, { headers: UAH, signal: AbortSignal.timeout(30000) })).json();
