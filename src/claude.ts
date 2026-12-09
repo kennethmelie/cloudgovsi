@@ -2,6 +2,15 @@ import { Env, HttpError } from './types';
 
 /** Calls the Claude Messages API and returns the reply parsed as JSON. */
 export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: string, maxTokens = 8000): Promise<T> {
+  try { return await claudeOnce<T>(env, model, prompt, maxTokens); }
+  catch (e: any) {
+    // A long answer can be cut off or malformed. Ask once more for the same JSON, kept shorter, with more room.
+    if (!(e instanceof HttpError) || !/unreadable|cut off/.test(e.message)) throw e;
+    return claudeOnce<T>(env, model, prompt + '\n\nYour last answer was cut off or was not valid JSON. Answer again with valid JSON only: keep every string short and drop optional detail so it fits.', Math.min(32000, Math.round(maxTokens * 1.6)));
+  }
+}
+
+async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens: number): Promise<T> {
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, 'ANTHROPIC_API_KEY is not set.');
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -19,7 +28,8 @@ export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: s
   if (!r.ok) throw new HttpError(502, 'Claude: ' + (await r.text()).slice(0, 300));
   const data: any = await r.json();
   const text: string = (data.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('');
-  return parseLoose<T>(text);
+  try { return parseLoose<T>(text); }
+  catch { throw new HttpError(502, data.stop_reason === 'max_tokens' ? 'Claude answer was cut off.' : 'Claude returned something unreadable. Try again.'); }
 }
 
 export function parseLoose<T>(text: string): T {
