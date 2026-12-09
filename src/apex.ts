@@ -51,16 +51,31 @@ export const FINANCING = [
   { id: 'ucedc_primelock', lender: 'UCEDC', name: 'Prime Lock Loan', amount: 'Up to $25,000', terms: 'No collateral; rate locked at 5.0% for up to five years', fit: 'Working capital to start a new contract', url: 'https://ucedc.com/loans/microloans/' },
   { id: 'ucedc_micro', lender: 'UCEDC', name: 'Microloan', amount: 'Up to $35,000 (under 2 years in business) or $50,000 (established, profitable)', terms: 'Fixed 5.0%–7.75%, up to 6 years, as little as 10% down, no prepayment penalty', fit: 'Working capital, equipment, inventory', url: 'https://ucedc.com/loans/microloans/' },
   { id: 'ucedc_50k', lender: 'UCEDC', name: 'Loans over $50,000', amount: 'Over $50,000', terms: 'Set case by case after pre-qualification', fit: 'Larger awards and multi-year contracts', url: 'https://ucedc.com/loans/loans-over-50000/' },
+  { id: 'sba_caplines', lender: 'SBA', name: 'CAPLines (Contract line, through a bank)', amount: 'Up to $5M', terms: 'Revolving or non-revolving line tied to a specific contract; set by the bank', fit: 'Large awards: fund the work, repay from contract payments', url: 'https://www.sba.gov/funding-programs/loans/7a-loans' },
   { id: 'ucedc_504', lender: 'UCEDC', name: 'SBA 504 loan', amount: 'SBA portion up to $5.5M; projects can exceed $20M with a bank', terms: 'Long-term, fixed; for real estate and major equipment', fit: 'Facility or major equipment a contract needs', url: 'https://ucedc.com/loans/products/' },
 ];
 export const FINANCING_LINKS = { prequal: 'https://ucedc.com/loans/prequal/', checklist: 'https://ucedc.com/loans/checklist/', calculator: 'https://ucedc.com/loans/payment-calculator/' };
+
+/** A dollar figure from text such as "$500K - $999K", "Estimated $2M", "$1,250,000": the middle of a range. */
+export function parseValue(...texts: any[]): number | null {
+  for (const t of texts) {
+    if (typeof t === 'number' && t > 0) return t;
+    const str = String(t ?? '');
+    const m = [...str.matchAll(/\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m|b|thousand|million|billion)?\b/gi)].map(x => {
+      const n = Number(x[1].replace(/,/g, '')), u = (x[2] || '').toLowerCase();
+      return n * (u.startsWith('b') ? 1e9 : u.startsWith('m') ? 1e6 : u.startsWith('k') || u === 'thousand' ? 1e3 : 1);
+    }).filter(n => n >= 1000);
+    if (m.length) return Math.round(m.length > 1 ? (m[0] + m[1]) / 2 : m[0]);
+  }
+  return null;
+}
 
 /** Which product fits a bid's estimated value, as a starting point to discuss with the lender. */
 export function financingFor(value: number | null | undefined) {
   const v = Number(value) || 0;
   if (!v) return null;
   const need = Math.round(v * 0.15 / 1000) * 1000; // about two months of a one-year award's spend before the first payment
-  const pick = need <= 10000 ? 'ucedc_rapid' : need <= 25000 ? 'ucedc_primelock' : need <= 50000 ? 'ucedc_micro' : 'ucedc_50k';
+  const pick = need <= 10000 ? 'ucedc_rapid' : need <= 25000 ? 'ucedc_primelock' : need <= 50000 ? 'ucedc_micro' : need <= 500000 ? 'ucedc_50k' : 'sba_caplines';
   return { need, product: FINANCING.find(f => f.id === pick)! };
 }
 
@@ -242,7 +257,7 @@ export function assess(f: { today: string; profile: any; rel: any; vault: any[];
 async function facts(db: Db, ws: string) {
   const [profile, rel, vault, opps, eng, members, reqs] = await Promise.all([
     profileOf(db, ws), relationship(db, ws), vaultState(db, ws),
-    db.select('opportunities', `select=id,title,agency,number,stage,type,award_amount,awardee,submitted_at,due,source,naics,set_aside,pwin,value_estimate&workspace_id=eq.${ws}&limit=3000`),
+    db.select('opportunities', `select=id,title,agency,number,stage,type,award_amount,awardee,submitted_at,due,source,naics,set_aside,pwin,value_estimate,summary&workspace_id=eq.${ws}&limit=3000`),
     db.select('apex_engagements', `select=*&workspace_id=eq.${ws}&order=day.desc,id.desc&limit=500`),
     db.select('workspace_members', `select=role,adviser&workspace_id=eq.${ws}`).catch(() => []),
     db.select('requirements', `select=opportunity_id,tabs&workspace_id=eq.${ws}&limit=500`).catch(() => []),
@@ -258,7 +273,7 @@ export async function apexState(db: Db, ws: string) {
   const center = f.rel.center ? f.rel : { ...(CENTERS[String(f.profile.state || 'NJ').toUpperCase()] || {}), ...f.rel };
   const won = f.opps.filter((o: any) => o.stage === 'won');
   return {
-    financing: { products: FINANCING, links: FINANCING_LINKS, bids: f.opps.filter((o: any) => ['ready', 'submitted', 'won'].includes(o.stage) && (o.award_amount || o.value_estimate)).map((o: any) => ({ id: o.id, title: o.title, stage: o.stage, value: Number(o.award_amount || o.value_estimate), plan: financingFor(o.award_amount || o.value_estimate) })).filter((b: any) => b.plan).slice(0, 8) },
+    financing: { products: FINANCING, links: FINANCING_LINKS, bids: f.opps.filter((o: any) => ['write', 'ready', 'submitted', 'won'].includes(o.stage)).map((o: any) => { const v = parseValue(Number(o.award_amount) || 0, o.value_estimate, o.summary); return { id: o.id, title: o.title, stage: o.stage, value: v, plan: financingFor(v) }; }).filter((b: any) => b.plan).sort((a: any, b: any) => (b.stage === 'won' ? 1 : 0) - (a.stage === 'won' ? 1 : 0) || b.value - a.value).slice(0, 8) },
     program: PROGRAM, criticalTech: CRITICAL_TECH, kinds: KINDS, statuses: STATUSES, centers: CENTERS,
     relationship: center, readiness: a, engagements: f.eng,
     upcoming: f.eng.filter((e: any) => e.next_date && !e.done && e.next_date >= today).sort((x: any, y: any) => x.next_date.localeCompare(y.next_date)).slice(0, 5),
