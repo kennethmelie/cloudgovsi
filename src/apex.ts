@@ -97,7 +97,7 @@ export async function saveRelationship(db: Db, ws: string, who: string, b: any) 
   const s = (v: any, n = 200) => (typeof v === 'string' ? v.trim().slice(0, n) : undefined);
   const next: any = { ...cur };
   if (b.state && CENTERS[String(b.state).toUpperCase()] && !cur.center) Object.assign(next, CENTERS[String(b.state).toUpperCase()], { state: String(b.state).toUpperCase() });
-  for (const k of ['center', 'counselorName', 'clientId', 'cmmcTarget', 'notes', 'ipOwner', 'productionCapacity', 'website', 'businessControls']) if (s(b[k], 400) !== undefined) next[k] = s(b[k], 400);
+  for (const k of ['center', 'counselorName', 'clientId', 'cmmcTarget', 'notes', 'mpp', 'ipOwner', 'productionCapacity', 'website', 'businessControls']) if (s(b[k], 400) !== undefined) next[k] = s(b[k], 400);
   for (const k of ['ownIP', 'ipForeignLicense', 'commercial', 'responsibilityCheck', 'marketingStrategy', 'far52204_21']) if (typeof b[k] === 'boolean') next[k] = b[k];
   if (b.trl !== undefined) next.trl = Math.max(0, Math.min(9, Number(b.trl) || 0));
   if (b.employees !== undefined) next.employees = b.employees === '' ? null : Math.max(0, Math.round(Number(b.employees) || 0));
@@ -359,6 +359,49 @@ export async function awardReport(db: Db, ws: string) {
   const csv = ['Status,Title,Solicitation,Agency,Source,NAICS,Set-aside,Submitted,Award amount,Awardee,Prime or sub,Reported to APEX']
     .concat(rows.map((o: any) => [o.stage === 'won' ? 'Awarded' : o.stage === 'lost' ? 'Not awarded' : 'Submitted', o.title, o.number, o.agency, o.source, o.naics, o.set_aside, (o.submitted_at || '').slice(0, 10), o.award_amount, o.awardee, 'Prime', reported.has(o.id) ? 'Yes' : 'No'].map(q).join(','))).join('\n');
   return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="apex-award-report-${f.today}.csv"` } });
+}
+
+/**
+ * The client's record in the shape a center reports to DoD each quarter (Goals and Metrics 1.2): DIB/GIB readiness,
+ * certifications, awards by socioeconomic category, Mentor-Protégé, FOCI, CMMC Level 1 / Level 2 / FAR 52.204-21,
+ * and the Goal 7 data points. The client downloads it and chooses to send it; nothing goes to the center on its own.
+ */
+export async function metricsRecord(db: Db, ws: string) {
+  const f = await facts(db, ws);
+  const a = assess(f);
+  const p: any = f.profile, r = f.rel;
+  const by = (id: string) => a.checks.find(c => c.id === id);
+  const won = f.opps.filter((o: any) => o.stage === 'won');
+  const cat = (re: RegExp) => won.filter((o: any) => re.test(o.set_aside || ''));
+  const amt = (l: any[]) => l.reduce((s, o) => s + (Number(o.award_amount) || 0), 0);
+  const rows: [string, string, any][] = [
+    ['Meta', 'Prepared', f.today], ['Meta', 'Company', p.legalName || ''], ['Meta', 'UEI / CAGE', `${p.uei || ''} / ${p.cage || ''}`], ['Meta', 'Center / client ID', `${r.center || ''} / ${r.clientId || ''}`],
+    ['1.1-1.4 DIB/GIB readiness', 'DIB/GIB-ready (DoD criteria)', by('dibready')?.status === 'pass' ? 'Yes' : 'Not yet: ' + (by('dibready')?.detail || '')],
+    ['1.x', 'SAM.gov registration', by('sam')?.detail || ''],
+    ['2.1-2.4 Certifications', 'Certifications held', [p.sizeStatus, ...(Array.isArray(p.certifications) ? p.certifications : [])].filter(Boolean).map((x: any) => typeof x === 'string' ? x : x.name).join('; ')],
+    ['2.1 SDB awards', 'Count / $', `${cat(/8\s*\(a\)|disadvantaged|sdb/i).length} / ${amt(cat(/8\s*\(a\)|disadvantaged|sdb/i))}`],
+    ['2.2 HUBZone awards', 'Count / $', `${cat(/hubzone/i).length} / ${amt(cat(/hubzone/i))}`],
+    ['2.3 SDVOSB awards', 'Count / $', `${cat(/sdvosb|service-disabled/i).length} / ${amt(cat(/sdvosb|service-disabled/i))}`],
+    ['2.4 WOSB awards', 'Count / $', `${cat(/wosb|women/i).length} / ${amt(cat(/wosb|women/i))}`],
+    ['2.5 Business opportunity', 'Proposals submitted / awards / $', `${f.opps.filter((o: any) => ['submitted', 'won', 'lost'].includes(o.stage)).length} / ${won.length} / ${amt(won)}`],
+    ['2.6 Mentor-Protégé', 'DoD or SBA MPP agreement', r.mpp || 'None recorded'],
+    ['3.1 FOCI', 'Ownership reviewed / foreign interest', `${r.fociAttestedOn || 'not recorded'} / ${r.foreignOwnership ? 'yes' : 'no'}`],
+    ['4.1a CMMC Level 1', 'Status', r.cmmcTarget && /level 1/i.test(r.cmmcTarget) ? 'Target: ' + r.cmmcTarget : (r.far52204_21 ? 'FAR 52.204-21 practices in place' : 'Not started')],
+    ['4.1b CMMC Level 2+', 'Status', r.cmmcTarget && /level [23]/i.test(r.cmmcTarget) ? 'Target: ' + r.cmmcTarget : 'Not targeted'],
+    ['4.1c FAR 52.204-21', 'Compliant (self-attested)', r.far52204_21 ? 'Yes' : 'No'],
+    ['4.x NIST SP 800-171', 'SPRS score / date', `${r.sprsScore ?? '—'} / ${r.sprsDate || '—'}`],
+    ['5.1 Innovation programs', 'SBIR/STTR/BAA/Challenge bids', f.opps.filter((o: any) => /sbir|sttr|\bbaa\b|broad agency|challenge/i.test((o.title || '') + ' ' + (o.type || ''))).length],
+    ['7.1 Goal 7', 'Key technology areas', (r.criticalTech || []).join('; ')],
+    ['7.1 Goal 7', 'Point of contact', typeof p.contact === 'string' ? p.contact : (p.contact?.email || '')],
+    ['7.1 Goal 7', 'Own IP / licensed to foreign entity / owner if not', `${r.ownIP == null ? '' : r.ownIP ? 'Yes' : 'No'} / ${r.ipForeignLicense ? 'Yes' : 'No'} / ${r.ipOwner || ''}`],
+    ['7.1 Goal 7', 'Commercially available / capacity / TRL', `${r.commercial == null ? '' : r.commercial ? 'Yes' : 'No'} / ${r.productionCapacity || ''} / ${r.trl ? TRL[r.trl] : ''}`],
+    ['7.1 Goal 7', 'Employees / website / address / phone', `${r.employees ?? ''} / ${r.website || ''} / ${typeof p.address === 'string' ? p.address : JSON.stringify(p.address || '')} / ${p.phone || p.contact?.phone || ''}`],
+    ['7.1 Goal 7', 'Capability statement on file', by('capability')?.status === 'pass' ? 'Yes' : 'No'],
+  ];
+  const q = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = ['Goals and Metrics item,Field,Value'].concat(rows.map(r2 => r2.map(q).join(','))).join('\n');
+  await db.audit(ws, 'apex', 'Goals and Metrics client record downloaded');
+  return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="apex-goals-metrics-record-${f.today}.csv"` } });
 }
 
 /** Marks every won award as reported (one log entry each), after the person sends the report. */

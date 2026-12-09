@@ -12,7 +12,7 @@ import { contacts, laborRates } from './intel';
 import { buildWinPlan } from './winplan';
 import { capabilityStatement, refreshEvents } from './readiness';
 import { reviewAgreement } from './agreements';
-import { apexState, awardReport, counselorBrief, deleteEngagement, logEngagement, markReported, saveRelationship, updateEngagement } from './apex';
+import { apexState, metricsRecord, awardReport, counselorBrief, deleteEngagement, logEngagement, markReported, saveRelationship, updateEngagement } from './apex';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
@@ -196,6 +196,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'DELETE apex': return json(await deleteEngagement(db, ws, id));
     case 'GET apexbrief': return counselorBrief(db, ws);
     case 'GET apexreport': return awardReport(db, ws);
+    case 'GET apexmetrics': return metricsRecord(db, ws);
     case 'GET capability': return capabilityStatement(env, db, ws, String(url.searchParams.get('agency') || '').slice(0, 120));
     case 'POST apexevents': { const [r] = await db.select('apex_relationship', `select=data&${f}`); return json(await refreshEvents(db, ws, r?.data || {}, true)); }
     case 'POST apexreported': return json(await markReported(db, ws, me.email));
