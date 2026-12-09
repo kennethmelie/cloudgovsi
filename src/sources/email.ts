@@ -38,10 +38,19 @@ export function checkSender(env: Env, from: string, headers: Headers, size: numb
   const domain = addr.split('@')[1] || '';
   const owners = (env.INBOUND_OWNER_ADDRESSES || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
   const source = sourceForDomain(domain);
-  if (!source && !owners.includes(addr)) return { ok: false, reason: 'Sender not accepted' };
   const auth = (headers.get('authentication-results') || headers.get('arc-authentication-results') || '').toLowerCase();
-  if (auth && !/dkim=pass|spf=pass/.test(auth)) return { ok: false, reason: 'Sender failed SPF and DKIM' };
-  return { ok: true, source };
+  if (source || owners.includes(addr)) {
+    if (auth && !/dkim=pass|spf=pass/.test(auth)) return { ok: false, reason: 'Sender failed SPF and DKIM' };
+    return { ok: true, source };
+  }
+  // A mailbox rule that redirects mail (for example Network Solutions to bids@) changes the envelope sender.
+  // Then trust the visible From only when that sender's own DKIM signature, or the forwarder's ARC seal, passed.
+  const hdrFrom = ((headers.get('from') || '').match(/[^\s<>"]+@[^\s<>"]+/) || [''])[0].toLowerCase();
+  const hdrDomain = hdrFrom.split('@')[1] || '';
+  const viaSource = sourceForDomain(hdrDomain);
+  const dkimAligned = hdrDomain && new RegExp('dkim=pass[^;]*header\\.(d|i)=@?([a-z0-9.-]*\\.)?' + hdrDomain.replace(/\./g, '\\.')).test(auth);
+  if (viaSource && (dkimAligned || /\barc=pass/.test(auth))) return { ok: true, source: viaSource };
+  return { ok: false, reason: 'Sender not accepted' };
 }
 
 /** Turns one inbound email into page-like text plus the links it contains. */
