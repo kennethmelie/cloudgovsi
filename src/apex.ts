@@ -148,7 +148,7 @@ export function assess(f: { today: string; profile: any; rel: any; vault: any[];
   checks.push({
     id: 'nist', goal: PROGRAM.goals[3], name: 'NIST SP 800-171 score posted in SPRS (DFARS 252.204-7019/7020)',
     status: sprsAge !== null && sprsAge <= 3 * 365 && rel.sprsScore != null ? (rel.sprsScore >= 88 ? 'pass' : 'warn') : f.cmmcBids ? 'fail' : 'warn',
-    detail: rel.sprsScore != null && rel.sprsDate ? `Score ${rel.sprsScore} of 110, posted ${rel.sprsDate}.` : `No SPRS score recorded.${f.cmmcBids ? ` ${f.cmmcBids} of your bids name DFARS 252.204-7012/7019/7021 or CMMC.` : ''}`,
+    detail: rel.sprsScore != null && rel.sprsDate ? `Score ${rel.sprsScore} of 110, posted ${rel.sprsDate}.` : `No SPRS score recorded.${f.cmmcBids ? ` ${f.cmmcBids} of your bids ${f.cmmcBids === 1 ? 'names' : 'name'} DFARS 252.204-7012/7019/7021 or CMMC.` : ''}`,
     fix: sprsAge === null ? 'Do the NIST SP 800-171 self-assessment and post the score in SPRS (through PIEE) before bidding DoD work that handles CUI.' : sprsAge > 3 * 365 ? 'The score is more than three years old; reassess.' : undefined,
     link: 'https://piee.eb.mil', ask: sprsAge === null ? 'Help me plan the NIST 800-171 self-assessment.' : undefined,
   });
