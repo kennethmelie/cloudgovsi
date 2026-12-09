@@ -47,10 +47,12 @@ export function toAward(r: any): Award {
 export async function searchAwards(opts: Parameters<typeof awardsBody>[0]): Promise<Award[]> {
   const r = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_award/', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    // USAspending's firewall turns away requests that don't name themselves.
+    headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; CloudGovSI/1.0; +https://cloudgovsi.com)' },
     body: JSON.stringify(awardsBody(opts)),
+    signal: AbortSignal.timeout(45000),
   });
-  if (!r.ok) throw new HttpError(502, 'USAspending: ' + (await r.text()).slice(0, 200));
+  if (!r.ok) throw new HttpError(502, r.status === 403 ? 'USAspending turned the request away (403). Try again in a few minutes.' : 'USAspending: ' + (await r.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
   const data: any = await r.json();
   return (data.results || []).map(toAward);
 }

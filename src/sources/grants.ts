@@ -16,7 +16,7 @@ export async function searchGrants(keywords: string[]): Promise<Listing[]> {
   for (const keyword of keywords.length ? keywords : ['software']) {
     const r = await fetch('https://api.grants.gov/v1/api/search2', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; CloudGovSI/1.0; +https://cloudgovsi.com)' },
       body: JSON.stringify({ rows: 100, keyword, oppStatuses: 'forecasted|posted' }),
     });
     if (!r.ok) throw new HttpError(502, 'Grants.gov: ' + (await r.text()).slice(0, 200));
