@@ -5,6 +5,7 @@ import { scan } from './pipeline';
 import { scanSubnet, scoreSubs } from './sub';
 import { buildAll } from './firstwin';
 import { campaignDaily } from './campaign';
+import { reconcileProfile } from './sources/samentity';
 import { pageText } from './sources/browser';
 import { samDescription } from './sources/sam';
 import { Env, Opportunity } from './types';
@@ -79,10 +80,14 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   if (amended.length) lines.push('Amendments detected:', ...amended.map(a => '- ' + a), '');
   if (stale.length) lines.push(`Stale pursuits (no change in ${s.stale_days || 14} days):`, ...stale.map(o => `- ${o.title} (${o.stage})`), '');
   if (lapsed.length) lines.push('Moved to No bid after the deadline passed:', ...lapsed.map(o => '- ' + o.title), '');
+  // Keep the profile in step with the SAM.gov registration (status, expiry, NAICS, size).
+  let samLine = '';
+  try { const r = await reconcileProfile(env, db, ws, true); const warn = r.issues.filter(i => /Registration/.test(i.field)); samLine = `SAM.gov registration ${r.entity.status || 'unknown'} until ${r.entity.expires || '?'}${warn.length ? ' — ' + warn.map(w => w.action).join(' ') : ''}`; } catch (e: any) { samLine = 'SAM.gov registration check: ' + String(e?.message || e).slice(0, 120); }
   let camp = '';
   try { camp = await campaignDaily(env, db, ws); } catch (e: any) { camp = 'Campaign: ' + String(e?.message || e).slice(0, 120); }
   if (firstWin) lines.push(firstWin, '');
   if (camp) lines.push(camp, '');
+  if (samLine) lines.push(samLine, '');
   lines.push('Scans: ' + Object.entries(report).map(([k, v]) => `${k} ${v}`).join('; ') + `; SBA SUBNet ${subnet}`);
 
   const worthSending = fresh.length || subFresh.length || dueSoon.length || tasksSoon.length || amended.length || stale.length || lapsed.length;

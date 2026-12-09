@@ -13,6 +13,9 @@ export function samError(status: number, body: any): string {
   return '';
 }
 
+/** Notices that announce a decision already made: nothing to bid on. */
+export const NOT_BIDDABLE = /^(award notice|justification|consolidate\/\(substantially\) bundle|sale of surplus property|intent to bundle)/i;
+
 function toListing(n: any, code: string): Listing {
   const due = (n.responseDeadLine || '').slice(0, 10);
   return {
@@ -44,7 +47,7 @@ export async function searchSam(env: Env, naics: string[], keywords: string, cac
   const today = to.toISOString().slice(0, 10);
   const codes = naics.length ? naics : ['541511'];
   const results = await pool(codes, codes.length, async code => {
-    const key = `v3|${code}`;
+    const key = `v4|${code}`;
     const hit = await cache?.get(key).catch(() => null);
     if (hit) return hit;
     const q = new URLSearchParams({ api_key: env.SAM_API_KEY!, postedFrom: mmddyyyy(from), postedTo: mmddyyyy(to), ncode: code, limit: '1000' });
@@ -52,7 +55,7 @@ export async function searchSam(env: Env, naics: string[], keywords: string, cac
     const body: any = await r.json().catch(() => ({}));
     const err = samError(r.status, body);
     if (err) throw new HttpError(r.status === 429 ? 429 : 502, err);
-    const list = (body.opportunitiesData || []).filter((n: any) => !(n.active && n.active !== 'Yes')).map((n: any) => toListing(n, code));
+    const list = (body.opportunitiesData || []).filter((n: any) => !(n.active && n.active !== 'Yes') && !NOT_BIDDABLE.test(String(n.type || n.baseType || ''))).map((n: any) => toListing(n, code));
     // Empty answers are not cached: an empty page can be a quiet allowance limit.
     if (list.length) await cache?.put(key, list).catch(() => {});
     return list;

@@ -109,9 +109,12 @@ export async function evaluate(db: Db, ws: string, id: string, s?: Settings) {
   const refPending = /confirm (she|he|they) agrees|agrees to be listed/i.test(String((profile as any).pastPerformance || '')) && !s.reference_confirmed;
   const approvalValid = !!it.approved_at && it.approved_hash === hash;
   const lane = laneOf(o);
+  const sam: any = (profile as any).samRegistration || null;
+  const smallSA = /small business/i.test(String(o.set_aside || ''));
   const G = [
     { id: 'prime', label: 'Prime only, self-performed', pass: !o.requires_subcontracting, detail: o.requires_subcontracting ? 'Needs subcontractors' : 'No subcontracting needed' },
-    { id: 'eligible', label: 'Eligible for any set-aside', pass: o.set_aside_ok !== false, detail: o.set_aside || 'No set-aside' },
+    { id: 'eligible', label: 'Eligible for any set-aside', pass: o.set_aside_ok !== false && !(smallSA && sam && o.naics && !(sam.smallUnder || []).includes(String(o.naics))), detail: smallSA && sam && o.naics && !(sam.smallUnder || []).includes(String(o.naics)) ? `Small business set-aside under NAICS ${o.naics}, but SAM.gov shows small status only under ${(sam.smallUnder || []).join(', ') || 'no code'}` : o.set_aside || 'No set-aside' },
+    { id: 'sam', label: 'SAM.gov registration active', pass: o.source !== 'SAM.gov' ? true : !sam ? null : /active/i.test(sam.status || '') && (!sam.expires || sam.expires >= today), detail: !sam ? 'Not checked yet: run the SAM.gov check in Capture profile' : `${sam.status || 'unknown'} until ${sam.expires || '?'} (checked ${String(sam.checkedAt || '').slice(0, 10)})` },
     { id: 'deadline', label: 'Deadline still workable', pass: left == null || left >= 1, detail: left == null ? 'Open-ended' : `${left} day${left === 1 ? '' : 's'} left` },
     { id: 'compliance', label: 'No mandatory requirement is a known gap', pass: rq ? gaps === 0 : null, detail: rq ? `${met} met, ${gaps} gap, ${open} to confirm of ${mand.length} mandatory` : 'Requirements not extracted' },
     { id: 'complete', label: 'No field waiting on information', pass: fields.length ? needs.length === 0 : null, detail: fields.length ? (needs.length ? `${needs.length} need you: ${needs.slice(0, 3).map(f => f.label).join('; ')}` : `${fields.length} fields filled`) : 'Not drafted' },
@@ -121,7 +124,7 @@ export async function evaluate(db: Db, ws: string, id: string, s?: Settings) {
     { id: 'approval', label: 'Approved by a named person', pass: approvalValid ? true : it.approved_at ? false : null, detail: approvalValid ? `${it.approved_by} at ${new Date(it.approved_at).toLocaleString('en-US', { timeZone: 'America/New_York' })}` : it.approved_at ? 'Package changed after approval: approval void' : 'Waiting' },
     { id: 'submitted', label: 'Submitted on the portal by a person', pass: it.submitted_at ? true : null, detail: it.submitted_at ? `Confirmation ${it.confirmation || '—'}` : 'Waiting' },
   ];
-  const auto = G.slice(0, 8);
+  const auto = G.slice(0, 9);
   const metrics = {
     ...(it.metrics || {}), lane, laneName: LANES[lane], pwin: o.pwin, index: firstWinIndex(o, today).index,
     requirements: reqs.length, mandatory: mand.length, met, gaps, open, compliancePct: mand.length ? Math.round(met / mand.length * 100) : null,
@@ -192,7 +195,7 @@ export async function approve(db: Db, ws: string, id: string, who: string, b: an
   const att = b?.attest || {};
   for (const k of ['reviewed', 'certs', 'reference']) if (att[k] !== true) throw new HttpError(400, 'Tick all three statements before approving.');
   const r = await evaluate(db, ws, id, s);
-  const blocking = r.gates.slice(0, 8).filter(g => g.pass === false || (g.pass === null && g.id !== 'reference'));
+  const blocking = r.gates.slice(0, 9).filter(g => g.pass === false || (g.pass === null && g.id !== 'reference'));
   if (blocking.length) throw new HttpError(409, 'Not ready: ' + blocking.map(g => g.label).join('; '));
   const hash = await packageHash(db, ws, id);
   await db.update('campaign_items', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { status: 'approved', approved_by: who, approved_at: new Date().toISOString(), approved_hash: hash, attestations: { ...att, at: new Date().toISOString(), by: who } });

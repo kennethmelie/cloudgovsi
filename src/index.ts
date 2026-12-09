@@ -4,6 +4,7 @@ import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } f
 import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteList, riskReview, trackRecompete } from './agents';
 import { daily } from './daily';
 import { requestSignin } from './signin';
+import { reconcileProfile } from './sources/samentity';
 import { answerAndRedraft, approve, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
@@ -157,6 +158,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     }
     case 'PATCH firstwin': return json(await setStep(db, ws, id, String(body.step || ''), !!body.done));
     case 'POST firstwintasks': return json(await runbookToTasks(db, ws, String(body.id || ''), me.email));
+    case 'POST reconcile': return json(await reconcileProfile(env, db, ws, body.apply !== false));
     case 'GET campaign': return json(await campaignState(db, ws));
     case 'PUT campaign': return json(await saveSettings(db, ws, body, me.email));
     case 'POST campaign': {

@@ -1,16 +1,18 @@
 import { Env, HttpError } from './types';
 
 /** Calls the Claude Messages API and returns the reply parsed as JSON. */
-export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: string, maxTokens = 8000): Promise<T> {
-  try { return await claudeOnce<T>(env, model, prompt, maxTokens); }
+export type PdfDoc = { name: string; data: string };
+
+export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: string, maxTokens = 8000, docs: PdfDoc[] = []): Promise<T> {
+  try { return await claudeOnce<T>(env, model, prompt, maxTokens, docs); }
   catch (e: any) {
     // A long answer can be cut off or malformed. Ask once more for the same JSON, kept shorter, with more room.
     if (!(e instanceof HttpError) || !/unreadable|cut off/.test(e.message)) throw e;
-    return claudeOnce<T>(env, model, prompt + '\n\nYour last answer was cut off or was not valid JSON. Answer again with valid JSON only: keep every string short and drop optional detail so it fits.', Math.min(32000, Math.round(maxTokens * 1.6)));
+    return claudeOnce<T>(env, model, prompt + '\n\nYour last answer was cut off or was not valid JSON. Answer again with valid JSON only: keep every string short and drop optional detail so it fits.', Math.min(32000, Math.round(maxTokens * 1.6)), docs);
   }
 }
 
-async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens: number): Promise<T> {
+async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens: number, docs: PdfDoc[] = []): Promise<T> {
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, 'ANTHROPIC_API_KEY is not set.');
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -22,7 +24,10 @@ async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens:
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
-      messages: [{ role: 'user', content: prompt + '\n\nReply with the JSON only, no prose and no code fence.' }],
+      messages: [{ role: 'user', content: [
+        ...docs.map(d => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data }, title: d.name.slice(0, 200) })),
+        { type: 'text', text: prompt + '\n\nReply with the JSON only, no prose and no code fence.' },
+      ] }],
     }),
   });
   if (!r.ok) throw new HttpError(502, 'Claude: ' + (await r.text()).slice(0, 300));

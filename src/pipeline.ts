@@ -1,5 +1,6 @@
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
+import { samAttachments, pdfFromUrl, Attachment } from './sources/attachments';
 import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './prompts';
 import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
@@ -188,8 +189,21 @@ export async function extractRequirements(env: Env, db: Db, ws: string, id: stri
   const o = await oppOf(db, ws, id);
   let detail = o.detail || '';
   if (o.source === 'SAM.gov' && /^https:\/\/api\.sam\.gov\//.test(detail)) detail = await samDescription(env, detail);
-  if ((!detail || detail.length < 400) && o.url) { try { detail = await pageText(env, o.url); } catch { /* keep summary */ } }
-  const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, requirementsPrompt(o, detail, await profileOf(db, ws)), 12000);
+  if ((!detail || detail.length < 400) && o.url && o.source !== 'SAM.gov' && !/\.pdf(\?|$)/i.test(o.url)) { try { detail = await pageText(env, o.url); } catch { /* keep summary */ } }
+  // The statement of work and instructions are usually in the notice's attachments.
+  const att = o.source === 'SAM.gov' ? await samAttachments(env, o.url).catch(() => ({ files: [] as Attachment[], skipped: [] as string[] })) : o.url && /\.pdf(\?|$)/i.test(o.url) ? await pdfFromUrl(o.url) : { files: [] as Attachment[], skipped: [] as string[] };
+  const texts = att.files.filter(f => f.kind === 'text').map(f => `\n\n=== ATTACHMENT: ${f.name} ===\n${f.text}`).join('');
+  const pdfs = att.files.filter(f => f.kind === 'pdf').map(f => ({ name: f.name, data: f.data! }));
+  const names = att.files.map(f => f.name);
+  let r: any;
+  try { r = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, requirementsPrompt(o, (detail + texts).slice(0, 150000), await profileOf(db, ws), names), 16000, pdfs); }
+  catch (e: any) {
+    // A PDF Claude can't take (scanned, protected, too many pages) shouldn't sink the whole package.
+    if (!pdfs.length) throw e;
+    r = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, requirementsPrompt(o, (detail + texts).slice(0, 150000), await profileOf(db, ws), att.files.filter(f => f.kind === 'text').map(f => f.name)), 16000);
+    att.skipped.push(...pdfs.map(p => p.name + ' (Claude could not read this PDF)'));
+  }
+  r.overview = { ...(r.overview || {}), attachmentsRead: names.filter(n => !att.skipped.some(s => s.startsWith(n))), attachmentsSkipped: att.skipped };
   const tabs: Record<string, any[]> = {};
   for (const k of TAB_KEYS) {
     tabs[k] = (r[k] || []).map((x: any, i: number) => ({ id: k + i, text: String(x.text || ''), mandatory: x.mandatory !== false, ref: String(x.ref || ''), status: x.met === 'yes' ? 'met' : x.met === 'no' ? 'gap' : 'open' }));

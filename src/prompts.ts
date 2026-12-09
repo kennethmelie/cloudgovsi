@@ -31,12 +31,13 @@ LINKS (text → url):
 ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 30000)}`;
 }
 
-export function requirementsPrompt(o: Opportunity, detail: string, profile: unknown) {
+export function requirementsPrompt(o: Opportunity, detail: string, profile: unknown, attached: string[] = []) {
   return `You are a proposal manager. Build the requirement set for this solicitation for the company below, bidding as prime with no subcontractors. Use only what the text states; where the text is silent on something every ${o.source} response normally needs (for example NJ forms for NJSTART, SAM registration and reps & certs for federal), add it with "ref":"Standard for ${o.source}; confirm in solicitation".
 OPPORTUNITY: ${JSON.stringify({ title: o.title, number: o.number, agency: o.agency, due: o.due, source: o.source, url: o.url, summary: o.summary, setAside: o.set_aside })}
 SOLICITATION TEXT: ${detail.slice(0, 90000) || '(not available; build from the summary and standard requirements, mark each as confirm)'}
+${attached.length ? `ATTACHMENTS READ (PDFs are attached as documents above; Word and Excel files are included in the text): ${attached.join('; ')}. The attachments are the controlling source: take requirements, page limits, evaluation factors, CLINs and forms from them and cite the file and section in "ref".` : ''}
 PROFILE: ${JSON.stringify(profile)}
-Return JSON: {"overview":{"scope":"","value":"","period":"","place":"","contact":"","questionsDue":"","due":"","method":"how and where to submit","portalUrl":"https link or empty"},
+Return JSON: {"overview":{"scope":"","value":"","period":"","place":"","contact":"","questionsDue":"","due":"","method":"how and where to submit","portalUrl":"https link or empty","sow":"the statement of work or objectives in detail: tasks, deliverables, technical environment, standards, staffing, period and CLINs (up to 5000 characters; empty if no statement of work is available)","evaluation":"evaluation factors and their order of importance, or empty","pageLimits":"page and format limits, or empty"},
 "contacts":[{"name":"","title":"","email":"","phone":"","role":"Contracting Officer|Contract Specialist|Program contact|Questions contact"}],
 "eligibility":[ITEM],"technical":[ITEM],"forms":[ITEM],"pricing":[ITEM],"pastPerformance":[ITEM],"personnel":[ITEM],"submission":[ITEM]}
 where ITEM = {"text":"the requirement","mandatory":true,"ref":"section or page, or Standard…","met":"yes|no|unknown judged against the profile"}`;
