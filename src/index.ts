@@ -11,6 +11,7 @@ import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './
 import { contacts, laborRates } from './intel';
 import { buildWinPlan } from './winplan';
 import { capabilityStatement, refreshEvents } from './readiness';
+import { reviewAgreement } from './agreements';
 import { apexState, awardReport, counselorBrief, deleteEngagement, logEngagement, markReported, saveRelationship, updateEngagement } from './apex';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
@@ -163,6 +164,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST plan': return json(await capturePlan(env, db, ws, id, me.email));
     case 'POST brief': { await briefing(env, db, ws, id); return json({ ok: true }); }
     case 'POST review': return json(await riskReview(env, db, ws, id));
+    case 'POST agreement': return json(await reviewAgreement(env, db, ws, body));
     case 'POST winplan': return json(await buildWinPlan(env, db, ws, id));
     case 'POST market': return json(await marketIntel(env, db, ws, id));
     case 'POST outreach': return json(await outreachDraft(env, db, ws, id, String(body.purpose || '').slice(0, 300)));

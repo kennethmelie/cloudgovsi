@@ -5,7 +5,7 @@ const enc = encodeURIComponent;
 const money = n => n ? '$' + Math.round(Number(n)).toLocaleString('en-US') : '—';
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const U = { tab: 'bids', draft: null, open: '' };
+const U = { tab: 'bids', draft: null, open: '', review: null, rerr: '' };
 try { U.tab = localStorage.getItem('cgsi-subtab') || 'bids'; } catch (e) {}
 const STATUS = { new: ['New', '#579bfc'], contacted: ['Contacted', '#fdab3d'], teaming: ['Teaming', '#00c875'], pass: ['Pass', '#c4c4c4'] };
 const pc = p => p == null ? 'var(--mute)' : p >= 60 ? 'var(--green)' : p >= 35 ? 'var(--orange)' : 'var(--red)';
@@ -60,15 +60,27 @@ function draftRow(cols) {
     <div class="bar"><button class="pri" id="tCopy">Copy</button><button class="ghost" id="tMail">Open in email</button><button class="ghost" id="tClose">Close</button><span class="muted" id="tMsg"></span></div></div></td></tr>`;
 }
 
+function agree() {
+  const R = U.review; const sev = { high: 'var(--red)', medium: 'var(--orange)', low: '#676879' }; const st = { present: 'var(--green)', partial: 'var(--orange)', missing: 'var(--red)' };
+  return `<p class="muted">Paste a teaming agreement or subcontract. Claude checks it against what a complete federal subcontract covers (flow-downs, scope, pricing, payment, notices, delays, suspensions, termination, changes, disputes, labor, ethics, IP, compliance), flags vague catch-all flow-downs, notice periods longer than the prime's, termination for convenience that isn't tied to the government terminating the prime, and missing sponsored-claim terms. A checklist for you and your lawyer, not legal advice.</p>
+  <div class="bar"><select id="agRole" style="width:auto"><option value="sub">We are the subcontractor</option><option value="prime">We are the prime</option></select><button class="pri" id="agRun">Review agreement</button><span class="muted" id="agMsg">${esc(U.rerr)}</span></div>
+  <textarea id="agText" rows="8" placeholder="Paste the full agreement text here"></textarea>
+  ${R ? `<div class="panel"><h4>${esc((R.kind || '').replace('-', ' '))} · reviewed as ${R.role === 'prime' ? 'prime' : 'subcontractor'}</h4><p>${esc(R.summary || '')}</p>
+    ${(R.issues || []).map(i => `<div class="req"><div><span class="tag" style="background:${sev[i.severity] || '#676879'}">${esc(i.severity)}</span> ${esc(i.issue)}${i.clause ? ` <small class="muted">${esc(i.clause)}</small>` : ''}<small>Ask for: ${esc(i.ask || '')}</small></div></div>`).join('')}
+    <h5 style="margin:10px 0 4px">Coverage</h5><div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Status</th><th>Where</th><th>Note</th></tr></thead><tbody>${(R.coverage || []).map(c => `<tr><td data-l="Item">${esc(c.item)}</td><td data-l="Status"><span class="tag" style="background:${st[c.status] || '#676879'}">${esc(c.status)}</span></td><td data-l="Where">${esc(c.where || '')}</td><td data-l="Note">${esc(c.note || '')}</td></tr>`).join('')}</tbody></table></div>
+    ${R.flowdowns ? `<p><b>Flow-downs present:</b> ${(R.flowdowns.present || []).map(esc).join(', ') || 'none listed'}</p>${(R.flowdowns.missingForThisWork || []).length ? `<p><b>Expected for this work but missing:</b> ${R.flowdowns.missingForThisWork.map(esc).join(', ')}</p>` : ''}${(R.flowdowns.catchalls || []).length ? `<p><b>Vague catch-alls:</b></p><ul>${R.flowdowns.catchalls.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : ''}
+    ${(R.questions || []).length ? `<p><b>Ask before signing:</b></p><ol>${R.questions.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}</div>` : ''}`;
+}
+
 function render() {
   const nb = Object.values(S.opps).filter(o => (o.sub || {}).pwin >= 35 && !['submitted', 'won', 'lost'].includes(o.stage)).length;
   const nn = (S.subNotices || []).filter(n => (n.sub_pwin ?? 0) >= 35 && (!n.closes || n.closes >= today())).length;
   const ct = $('#ctSub'); if (ct) ct.textContent = (nb + nn) || '';
   const el = $('#subcontract'); if (!el || S.view !== 'subcontract') return;
-  const T = [['bids', "Bids we can't win as prime", nb], ['notices', 'Subcontracting notices', nn], ['primes', 'Primes to team with', (S.primes || []).length]];
+  const T = [['bids', "Bids we can't win as prime", nb], ['notices', 'Subcontracting notices', nn], ['primes', 'Primes to team with', (S.primes || []).length], ['agree', 'Agreement review', 0]];
   el.innerHTML = `<div class="stabs" role="tablist">${T.map(([k, l, n]) => `<button class="stab ${U.tab === k ? 'on' : ''}" role="tab" aria-selected="${U.tab === k}" data-stab="${k}">${l}<em>${n || ''}</em></button>`).join('')}</div>
     <div class="banner ok" style="margin-bottom:14px">Prime scores stay prime-only. This tab is the other side: work you could win on someone else's team. Nothing is sent to a prime without you.</div>
-    ${U.tab === 'notices' ? notices() : U.tab === 'primes' ? primes() : bids()}`;
+    ${U.tab === 'notices' ? notices() : U.tab === 'primes' ? primes() : U.tab === 'agree' ? agree() : bids()}`;
 }
 
 async function click(e) {
@@ -88,6 +100,7 @@ async function click(e) {
     case 'primesFind': run(t, 'Searching USAspending…', () => C.api('primes', 'POST')); return true;
     case 'tCopy': try { await navigator.clipboard.writeText(`Subject: ${$('#tSub').value}\n\n${$('#tBody').value}`); $('#tMsg').textContent = 'Copied.'; } catch (x) { $('#tBody').select(); $('#tMsg').textContent = 'Press Ctrl+C to copy.'; } return true;
     case 'tMail': e.preventDefault(); location.href = 'mailto:' + enc($('#tTo').value.trim()) + '?subject=' + enc($('#tSub').value) + '&body=' + enc($('#tBody').value); return true;
+    case 'agRun': { const text = $('#agText').value; if (text.trim().length < 400) { U.rerr = 'Paste the full agreement text first.'; render(); return true; } U.rerr = ''; t.disabled = true; t.textContent = 'Reviewing…'; try { U.review = await C.api('agreement', 'POST', { text, role: $('#agRole').value }); } catch (err) { U.rerr = err.message; } render(); return true; }
     case 'tClose': U.open = ''; U.draft = null; render(); return true;
   }
   return false;

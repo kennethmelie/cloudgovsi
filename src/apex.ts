@@ -33,7 +33,9 @@ export const PROGRAM = {
 };
 
 /** DoD Critical Technology Areas (USD(R&E)); 35% of new APEX clients reported capabilities in one. */
-export const CRITICAL_TECH = ['Trusted AI and autonomy', 'Integrated network systems-of-systems', 'Microelectronics', 'Space technology', 'Renewable energy generation and storage', 'Advanced computing and software', 'Human-machine interfaces', 'Directed energy', 'Hypersonics', 'Integrated sensing and cyber', 'Advanced materials', 'Biotechnology', 'Quantum science', 'Future generation wireless technology (FutureG)'];
+/** The 21 critical and emerging technology areas in DoD's APEX Accelerators Goals and Metrics 1.2 (Appendix III). */
+export const CRITICAL_TECH = ['Advanced and Networked Sensors, Sensing, and Signature', 'Advanced Manufacturing', 'Advanced Materials', 'Artificial Intelligence (AI)', 'Biotechnologies', 'Communication and Networking Technologies', 'Computing and Software (Advanced)', 'Cyber and Integrated Sensing', 'Directed Energy', 'Financial Technologies', 'Future Generation Wireless Technology (FutureG)', 'Gas Turbine Engine Technologies (Advanced)', 'Human-Machine Interfaces', 'Hypersonics', 'Integrated Network Systems-of-Systems', 'Microelectronics and Semiconductors', 'Nuclear Energy Technologies (Advanced)', 'Quantum Science including Quantum Information Technologies', 'Renewable Energy Generation and Storage', 'Robotics and Autonomous Systems', 'Space Technologies and Systems'];
+export const TRL = ['', 'TRL 1: Basic principles observed', 'TRL 2: Technology concept formulated', 'TRL 3: Proof of concept', 'TRL 4: Validated in a lab', 'TRL 5: Validated in a relevant environment', 'TRL 6: Demonstrated in a relevant environment', 'TRL 7: Prototype demonstrated in a real environment', 'TRL 8: Completed and qualified', 'TRL 9: Proven in mission operations'];
 
 /** Known centers people pick from; anyone else uses the locator. */
 export const CENTERS: Record<string, { center: string; centerUrl: string; signupUrl: string; contactsUrl: string }> = {
@@ -95,7 +97,10 @@ export async function saveRelationship(db: Db, ws: string, who: string, b: any) 
   const s = (v: any, n = 200) => (typeof v === 'string' ? v.trim().slice(0, n) : undefined);
   const next: any = { ...cur };
   if (b.state && CENTERS[String(b.state).toUpperCase()] && !cur.center) Object.assign(next, CENTERS[String(b.state).toUpperCase()], { state: String(b.state).toUpperCase() });
-  for (const k of ['center', 'counselorName', 'clientId', 'cmmcTarget', 'notes']) if (s(b[k], 400) !== undefined) next[k] = s(b[k], 400);
+  for (const k of ['center', 'counselorName', 'clientId', 'cmmcTarget', 'notes', 'ipOwner', 'productionCapacity', 'website', 'businessControls']) if (s(b[k], 400) !== undefined) next[k] = s(b[k], 400);
+  for (const k of ['ownIP', 'ipForeignLicense', 'commercial', 'responsibilityCheck', 'marketingStrategy', 'far52204_21']) if (typeof b[k] === 'boolean') next[k] = b[k];
+  if (b.trl !== undefined) next.trl = Math.max(0, Math.min(9, Number(b.trl) || 0));
+  if (b.employees !== undefined) next.employees = b.employees === '' ? null : Math.max(0, Math.round(Number(b.employees) || 0));
   for (const k of ['centerUrl', 'signupUrl', 'contactsUrl']) if (typeof b[k] === 'string') { if (b[k] && !/^https:\/\//.test(b[k])) throw new HttpError(400, 'Links must start with https://'); next[k] = b[k].trim().slice(0, 300); }
   if (typeof b.counselorEmail === 'string') { const e = b.counselorEmail.trim().toLowerCase(); if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, 'Enter a valid counselor email.'); next.counselorEmail = e; }
   if (b.status && STATUSES.includes(b.status)) next.status = b.status;
@@ -250,6 +255,32 @@ export function assess(f: { today: string; profile: any; rel: any; vault: any[];
     detail: won.length ? `${won.length} won; ${unreported.length} not reported yet.` : 'No awards yet. Report each win; it is how centers show results to DoD.',
     fix: unreported.length ? 'Download the award report and send it to your counselor, then mark it reported.' : undefined,
   });
+  checks.push({
+    id: 'far21', goal: PROGRAM.goals[3], name: 'FAR 52.204-21 basic safeguarding in place (the 15 CMMC Level 1 practices)',
+    status: rel.far52204_21 ? 'pass' : f.cmmcBids ? 'fail' : 'warn',
+    detail: rel.far52204_21 ? 'All 15 basic safeguarding requirements implemented (self-attested).' : 'Not recorded. Any contract that handles federal contract information requires it.',
+    fix: rel.far52204_21 ? undefined : 'Implement and document the 15 requirements (access control, identification, media sanitization, physical access, boundary protection, patching, malware protection); then tick it in Edit details.',
+    link: 'https://www.acquisition.gov/far/52.204-21',
+  });
+  // DoD's own test (Goals and Metrics 1.2, Appendix I): a "DIB- or GIB-ready" client can bid on contract opportunities.
+  const by = (id: string) => checks.find(c => c.id === id)?.status;
+  const ready = [
+    ['Business controls and skills to perform on contracts', !!rel.businessControls],
+    ['Capability statement and competitive marketing strategy', by('capability') === 'pass' && !!rel.marketingStrategy],
+    ['Self-check of contractor responsibilities passed', !!rel.responsibilityCheck],
+    ['Registrations at SAM.gov, state and local systems', by('sam') !== 'fail' && opps.some(o => o.source === 'NJSTART')],
+    ['Aware of applicable FAR, state and local rules', !!rel.responsibilityCheck],
+    ['Progressing toward required cybersecurity compliance', by('far21') === 'pass' || by('nist') === 'pass' || !!rel.cmmcTarget],
+    ['Recognizes certified status potential and applied or self-certified', by('certs') === 'pass'],
+  ] as [string, boolean][];
+  const missing = ready.filter(r => !r[1]).map(r => r[0]);
+  checks.unshift({
+    id: 'dibready', goal: PROGRAM.goals[0], name: 'DIB/GIB-ready by DoD\'s definition (Goals and Metrics 1.2)',
+    status: !missing.length ? 'pass' : missing.length <= 2 ? 'warn' : 'fail',
+    detail: `${ready.length - missing.length} of ${ready.length} criteria met.${missing.length ? ' Missing: ' + missing.join('; ') + '.' : ''}`,
+    fix: missing.length ? 'Close these with your counselor; record business controls, marketing strategy and the responsibility self-check under Edit details.' : undefined,
+    ask: missing.length ? 'Confirm what I still need to be DIB/GIB-ready.' : undefined,
+  });
   const pts = checks.reduce((a, c) => a + (c.status === 'pass' ? 1 : c.status === 'warn' ? 0.5 : 0), 0);
   const score = Math.round(pts / checks.length * 100);
   return { checks, score, ready: !checks.some(c => c.status === 'fail' && ['sam', 'foci', 'capability'].includes(c.id)) };
@@ -279,7 +310,7 @@ export async function apexState(db: Db, ws: string) {
   return {
     financing: { products: FINANCING, links: FINANCING_LINKS, bids: f.opps.filter((o: any) => ['write', 'ready', 'submitted', 'won'].includes(o.stage)).map((o: any) => { const v = parseValue(Number(o.award_amount) || 0, o.value_estimate, o.summary); return { id: o.id, title: o.title, stage: o.stage, value: v, plan: financingFor(v) }; }).filter((b: any) => b.plan).sort((a: any, b: any) => (b.stage === 'won' ? 1 : 0) - (a.stage === 'won' ? 1 : 0) || b.value - a.value).slice(0, 8) },
     events, certifications: readiness2.certifications, nj: readiness2.nj,
-    program: PROGRAM, criticalTech: CRITICAL_TECH, kinds: KINDS, statuses: STATUSES, centers: CENTERS,
+    program: PROGRAM, criticalTech: CRITICAL_TECH, trl: TRL, kinds: KINDS, statuses: STATUSES, centers: CENTERS,
     relationship: center, readiness: a, engagements: f.eng,
     upcoming: f.eng.filter((e: any) => e.next_date && !e.done && e.next_date >= today).sort((x: any, y: any) => x.next_date.localeCompare(y.next_date)).slice(0, 5),
     asks: a.checks.filter(c => c.ask && c.status !== 'pass').map(c => c.ask),
@@ -307,6 +338,7 @@ export async function counselorBrief(db: Db, ws: string) {
 <tr><td>SAM.gov</td><td>${esc(p.samRegistration?.status || 'not checked')}${p.samRegistration?.expires ? ', expires ' + esc(p.samRegistration.expires) : ''}</td></tr>
 <tr><td>NAICS</td><td>${esc((p.naics || []).join(', '))}${p.samRegistration?.smallUnder ? ' · small under ' + esc(p.samRegistration.smallUnder.join(', ') || 'none') : ''}</td></tr>
 <tr><td>Critical Technology Areas</td><td>${esc((f.rel.criticalTech || []).join('; ') || '—')}</td></tr>
+<tr><td>Goal 7 data</td><td>Employees ${esc(f.rel.employees ?? '—')} · Website ${esc(f.rel.website || '—')} · Own IP ${f.rel.ownIP == null ? '—' : f.rel.ownIP ? 'yes' + (f.rel.ipForeignLicense ? ' (licensed to a foreign entity)' : '') : 'no' + (f.rel.ipOwner ? ' (owned by ' + esc(f.rel.ipOwner) + ')' : '')} · ${f.rel.commercial == null ? '' : f.rel.commercial ? 'Commercially available' + (f.rel.productionCapacity ? ', capacity ' + esc(f.rel.productionCapacity) : '') : esc(TRL[f.rel.trl || 0] || 'TRL not set')}</td></tr>
 <tr><td>Cybersecurity</td><td>SPRS ${esc(f.rel.sprsScore ?? '—')}${f.rel.sprsDate ? ' (' + esc(f.rel.sprsDate) + ')' : ''} · CMMC target ${esc(f.rel.cmmcTarget || '—')}</td></tr>
 </table>
 <h2>Readiness: ${a.score}%</h2><table>${a.checks.map(c => `<tr><td class="m ${c.status}">${mark(c.status)}</td><td><b>${esc(c.name)}</b><br><span class="k">${esc(c.detail)}${c.fix ? ' → ' + esc(c.fix) : ''}</span></td></tr>`).join('')}</table>

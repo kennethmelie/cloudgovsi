@@ -103,6 +103,23 @@ function editForm(D) {
     <label>Score posted on<input id="axSprsDate" type="date" value="${v(R, 'sprsDate')}"></label>
     <label>CMMC target<select id="axCmmc">${['', 'Level 1 (self-assessment)', 'Level 2 (self-assessment)', 'Level 2 (C3PAO certification)', 'Level 3'].map(x => `<option ${R.cmmcTarget === x ? 'selected' : ''} value="${esc(x)}">${x || 'Not chosen'}</option>`).join('')}</select></label>
   </div>
+  <p class="muted" style="margin:12px 0 6px">DIB/GIB readiness (DoD Goals and Metrics 1.2)</p>
+  <div class="apx-tags">
+    <label><input type="checkbox" id="axResp" ${R.responsibilityCheck ? 'checked' : ''}>Contractor responsibility self-check done (FAR 9.104: finances, record, integrity, systems)</label>
+    <label><input type="checkbox" id="axMkt" ${R.marketingStrategy ? 'checked' : ''}>Competitive marketing strategy written (target agencies, primes, codes)</label>
+    <label><input type="checkbox" id="axF21" ${R.far52204_21 ? 'checked' : ''}>FAR 52.204-21 basic safeguarding implemented</label>
+  </div>
+  <div class="apx-grid" style="margin-top:8px">
+    <label>Business controls in place (accounting, timekeeping, invoicing)<input id="axCtl" value="${v(R, 'businessControls')}" placeholder="e.g. QuickBooks with job costing; DCAA-ready timekeeping"></label>
+    <label>Employees<input id="axEmp" type="number" min="0" value="${v(R, 'employees')}"></label>
+    <label>Website<input id="axWeb" value="${v(R, 'website')}" placeholder="https://"></label>
+    <label class="chk" style="align-self:end"><input type="checkbox" id="axIP" ${R.ownIP ? 'checked' : ''}> We own the intellectual property in what we sell</label>
+    <label class="chk" style="align-self:end"><input type="checkbox" id="axIPF" ${R.ipForeignLicense ? 'checked' : ''}> We license that technology to a foreign national or entity</label>
+    <label>If not ours, who owns the IP<input id="axIPO" value="${v(R, 'ipOwner')}"></label>
+    <label class="chk" style="align-self:end"><input type="checkbox" id="axCom" ${R.commercial ? 'checked' : ''}> Commercially available today</label>
+    <label>Annual production capacity (if commercial)<input id="axCap2" value="${v(R, 'productionCapacity')}" placeholder="e.g. 50 enterprise deployments a year"></label>
+    <label>Technology Readiness Level (if not commercial)<select id="axTrl">${(D.trl || []).map((t, i) => `<option value="${i}" ${Number(R.trl || 0) === i ? 'selected' : ''}>${esc(t || 'Not set')}</option>`).join('')}</select></label>
+  </div>
   <p class="muted" style="margin:12px 0 6px">DoD Critical Technology Areas your work supports</p>
   <div class="apx-tags">${D.criticalTech.map(t => `<label><input type="checkbox" class="axCt" value="${esc(t)}" ${(R.criticalTech || []).includes(t) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
   <div class="bar" style="margin-top:10px"><button class="pri" id="axSave">Save</button></div></div>`;
@@ -119,7 +136,7 @@ async function click(e) {
   if (t.id === 'axReport') { download('apexreport', 'apex-award-report.csv').catch(err => { U.err = err.message; view(); }); return true; }
   if (t.id === 'axSave') {
     t.disabled = true;
-    await act(() => C.api('apex', 'PUT', { center: $('#axCenter').value, status: $('#axStatus').value, signupUrl: $('#axSignup').value, clientId: $('#axClient').value, counselorName: $('#axCName').value, counselorEmail: $('#axCEmail').value, fociAttestedOn: $('#axFoci').value, foreignOwnership: $('#axForeign').checked, sprsScore: $('#axSprs').value, sprsDate: $('#axSprsDate').value, cmmcTarget: $('#axCmmc').value, criticalTech: [...document.querySelectorAll('.axCt:checked')].map(x => x.value) }), 'Saved.');
+    await act(() => C.api('apex', 'PUT', { center: $('#axCenter').value, status: $('#axStatus').value, signupUrl: $('#axSignup').value, clientId: $('#axClient').value, counselorName: $('#axCName').value, counselorEmail: $('#axCEmail').value, fociAttestedOn: $('#axFoci').value, foreignOwnership: $('#axForeign').checked, sprsScore: $('#axSprs').value, sprsDate: $('#axSprsDate').value, cmmcTarget: $('#axCmmc').value, responsibilityCheck: $('#axResp').checked, marketingStrategy: $('#axMkt').checked, far52204_21: $('#axF21').checked, businessControls: $('#axCtl').value, employees: $('#axEmp').value, website: $('#axWeb').value, ownIP: $('#axIP').checked, ipForeignLicense: $('#axIPF').checked, ipOwner: $('#axIPO').value, commercial: $('#axCom').checked, productionCapacity: $('#axCap2').value, trl: $('#axTrl').value, criticalTech: [...document.querySelectorAll('.axCt:checked')].map(x => x.value) }), 'Saved.');
     U.edit = false; view(); return true;
   }
   if (t.id === 'axLog') { t.disabled = true; await act(() => C.api('apex', 'POST', { kind: $('#axKind').value, day: $('#axDay').value, topic: $('#axTopic').value, next_step: $('#axNext').value, next_date: $('#axNextDate').value, opportunity_id: $('#axOpp').value, notes: $('#axNotes').value }), 'Logged.'); return true; }
