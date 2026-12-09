@@ -15,7 +15,8 @@ function b64(bytes: Uint8Array) {
 
 /** Text from a PDF, read by Claude (PDF document input). */
 async function pdfText(env: Env, bytes: Uint8Array): Promise<string> {
-  if (!env.ANTHROPIC_API_KEY) return '';
+  if (!env.ANTHROPIC_API_KEY || (env as any).__blocked) return '';
+  if ((env as any).__calls) (env as any).__calls.n++;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },

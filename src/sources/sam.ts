@@ -41,7 +41,7 @@ export interface SamCache { get(key: string): Promise<Listing[] | null>; put(key
  * Answers are cached for 6 hours per NAICS code so a rescan, with any keywords, doesn't spend the key's daily allowance.
  */
 export async function searchSam(env: Env, naics: string[], keywords: string, cache?: SamCache): Promise<Listing[]> {
-  if (!env.SAM_API_KEY) throw new HttpError(500, 'SAM_API_KEY is not set.');
+  if (!env.SAM_API_KEY) throw new HttpError(400, 'Add your SAM.gov API key in Alerts & integrations to scan SAM.gov (sam.gov → your profile → Public API Key).');
   const to = new Date();
   const from = new Date(to.getTime() - 90 * 864e5);
   const today = to.toISOString().slice(0, 10);

@@ -66,7 +66,7 @@ function afterContract(o) {
   const amends = S.amendments.filter(a => a.opportunity_id === o.id);
   const g = o.go_detail || {}; const m = o.market || {}; const cp = o.capture_plan || {};
   let h = `<h3 class="sec">Pursuit tools</h3><div class="grid2">
-    <div class="field"><label for="ownerEmail">Capture owner</label><input id="ownerEmail" value="${esc(o.owner_email || '')}" placeholder="name@cloudonesoftware.com"></div>
+    <div class="field"><label for="ownerEmail">Capture owner</label><input id="ownerEmail" value="${esc(o.owner_email || '')}" placeholder="name@yourcompany.com"></div>
     <div class="field"><label for="valueEst">Estimated value</label><input id="valueEst" value="${esc(o.value_estimate || '')}" placeholder="$250,000 over 3 years"></div></div>
   <div class="bar"><button class="ghost" id="saveOwner">Save owner and value</button><span class="grow"></span>
     <button class="pri" id="runGo">${o.go_decision ? 'Re-run' : 'Run'} go / no-go</button><button class="ghost" id="runMarket">Market intel</button><button class="ghost" id="runPlan">Capture plan &amp; milestones</button><button class="ghost" id="runBrief">Executive briefing</button></div>
@@ -174,7 +174,7 @@ function renderSettings() {
   const s = S.settings || {}; const owner = S.role === 'owner';
   $('#settings').innerHTML = `${owner ? '' : '<div class="banner">Only the workspace owner can change these.</div>'}
   <div class="panel"><h4>Alerts</h4><div class="grid2">
-    <div class="field"><label for="sEmail">Alert email</label><input id="sEmail" value="${esc(s.alert_email || '')}" placeholder="kmelie@cloudonesoftware.com"><small class="muted">Must be verified in Cloudflare Email Routing.</small></div>
+    <div class="field"><label for="sEmail">Alert email</label><input id="sEmail" value="${esc(s.alert_email || '')}" placeholder="you@yourcompany.com"></div>
     <div class="field"><label for="sDays">Deadline reminders (days before)</label><input id="sDays" value="${esc((s.reminder_days || [7, 3, 1]).join(', '))}"></div>
     <div class="field"><label for="sStale">Flag pursuits stale after (days)</label><input id="sStale" type="number" min="3" max="90" value="${esc(s.stale_days || 14)}"></div>
     <div class="field"><label class="chk" style="margin-top:28px"><input type="checkbox" id="sDigest" ${s.digest_enabled !== false ? 'checked' : ''}> Send the morning digest</label></div></div></div>

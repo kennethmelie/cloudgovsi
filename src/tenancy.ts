@@ -1,0 +1,197 @@
+/**
+ * Multi-company SaaS. Every company gets its own workspace; row-level security keeps each one's rows
+ * to its own members, and the platform operator sees counts, never content. Each customer brings its
+ * own SAM.gov API key (SAM.gov's terms forbid sharing a key), stored encrypted and readable only by the
+ * server. AI use is metered per workspace against its plan.
+ */
+import { Db, enc } from './db';
+import { Env, HttpError } from './types';
+
+export const PLANS: Record<string, { name: string; claudeCalls: number; seats: number; price: string }> = {
+  trial: { name: 'Trial (14 days)', claudeCalls: 150, seats: 3, price: 'Free' },
+  starter: { name: 'Starter', claudeCalls: 1500, seats: 5, price: 'Set by the operator' },
+  pro: { name: 'Pro', claudeCalls: 6000, seats: 20, price: 'Set by the operator' },
+  internal: { name: 'Operator', claudeCalls: 1e9, seats: 100, price: '—' },
+};
+
+const svc = (env: Env) => new Db(env, 'service');
+const month = () => new Date().toISOString().slice(0, 7);
+const today = () => new Date().toISOString().slice(0, 10);
+
+/* ---------- secrets: AES-GCM, key derived from the service role key (server-only) ---------- */
+
+async function secretKey(env: Env) {
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) throw new HttpError(500, 'Server key missing.');
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SUPABASE_SERVICE_ROLE_KEY), 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode('cloudgovsi-tenant-secrets'), info: new TextEncoder().encode('v1') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+const unb64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+export async function setSecret(env: Env, ws: string, name: string, value: string, who: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await secretKey(env), new TextEncoder().encode(value)));
+  await svc(env).upsert('workspace_secrets', { workspace_id: ws, name, value_enc: b64(iv) + '.' + b64(ct), set_at: new Date().toISOString(), set_by: who, last4: value.slice(-4) }, 'workspace_id,name');
+  await svc(env).audit(ws, 'secret', `${name} set by ${who} (ends …${value.slice(-4)})`);
+}
+
+export async function getSecret(env: Env, ws: string, name: string): Promise<string | null> {
+  const [r] = await svc(env).select('workspace_secrets', `select=value_enc&workspace_id=eq.${ws}&name=eq.${enc(name)}`);
+  if (!r) return null;
+  const [iv, ct] = String(r.value_enc).split('.');
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await secretKey(env), unb64(ct))); } catch { return null; }
+}
+
+export async function secretInfo(env: Env, ws: string) {
+  const rows = await svc(env).select('workspace_secrets', `select=name,set_at,last4&workspace_id=eq.${ws}`);
+  return Object.fromEntries(rows.map((r: any) => [r.name, { setAt: r.set_at, last4: r.last4, ageDays: Math.floor((Date.now() - Date.parse(r.set_at)) / 864e5) }]));
+}
+
+/* ---------- the per-workspace environment every request and cron run uses ---------- */
+
+export type TenantEnv = Env & { __ws: string; __calls: { n: number }; __blocked?: string; __kind: string };
+
+export async function tenantEnv(env: Env, ws: string): Promise<TenantEnv> {
+  const [w] = await svc(env).select('workspaces', `select=id,kind,plan,status,trial_ends,usage_month,claude_calls&id=eq.${ws}`);
+  if (!w) throw new HttpError(404, 'Workspace not found.');
+  const t: TenantEnv = { ...env, __ws: ws, __calls: { n: 0 }, __kind: w.kind };
+  if (w.kind !== 'internal') {
+    // A customer workspace uses only its own SAM.gov key, never the operator's.
+    t.SAM_API_KEY = (await getSecret(env, ws, 'sam_api_key')) || undefined;
+    const plan = PLANS[w.plan] || PLANS.trial;
+    const used = w.usage_month === month() ? w.claude_calls : 0;
+    if (w.status !== 'active') t.__blocked = 'This workspace is suspended. Contact the CloudGovSI operator.';
+    else if (w.plan === 'trial' && w.trial_ends && w.trial_ends < today()) t.__blocked = 'Your free trial has ended. Ask the CloudGovSI operator to move you to a paid plan.';
+    else if (used >= plan.claudeCalls) t.__blocked = `This month's AI allowance (${plan.claudeCalls} actions on ${plan.name}) is used up. It resets on the 1st.`;
+  }
+  return t;
+}
+
+/** Records the AI calls a request or run made. */
+export async function flushUsage(env: Env, t: TenantEnv) {
+  if (!t.__calls.n) return;
+  await svc(env).rpc('bump_usage', { ws: t.__ws, n: t.__calls.n, m: month() }).catch(e => console.error('usage', e));
+  t.__calls.n = 0;
+}
+
+/* ---------- workspaces and members ---------- */
+
+export async function myWorkspaces(env: Env, userId: string) {
+  const rows = await svc(env).select('workspace_members', `select=workspace_id,role,workspaces(name,kind,plan,status)&user_id=eq.${userId}`);
+  return rows.map((r: any) => ({ id: r.workspace_id, role: r.role, name: r.workspaces?.name, kind: r.workspaces?.kind, plan: r.workspaces?.plan, status: r.workspaces?.status }));
+}
+
+/** Picks the workspace a request acts on: the one asked for if the caller belongs to it, else their first. */
+export async function pickWorkspace(env: Env, userId: string, wanted: string | null) {
+  const mine = await myWorkspaces(env, userId);
+  if (!mine.length) throw new HttpError(409, 'no_workspace');
+  return (wanted && mine.find(m => m.id === wanted)) || mine.find(m => m.kind === 'internal') || mine[0];
+}
+
+export async function createWorkspace(env: Env, userId: string, email: string, b: any) {
+  const name = String(b.company || '').trim().slice(0, 120);
+  if (name.length < 2) throw new HttpError(400, 'Enter your company name.');
+  const db = svc(env);
+  const owned = await db.select('workspace_members', `select=workspace_id&user_id=eq.${userId}&role=eq.owner`);
+  if (owned.length >= 3) throw new HttpError(429, 'You already own three workspaces.');
+  const trialEnds = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  const [w] = await db.insert('workspaces', { name, kind: 'customer', plan: 'trial', status: 'active', trial_ends: trialEnds, created_by: email });
+  await db.insert('workspace_members', { workspace_id: w.id, user_id: userId, role: 'owner' });
+  const uei = /^[A-Z0-9]{12}$/i.test(String(b.uei || '').trim()) ? String(b.uei).trim().toUpperCase() : '';
+  const naics = String(b.naics || '').split(/[,\s]+/).filter(n => /^\d{6}$/.test(n)).slice(0, 12);
+  await db.upsert('capture_profiles', { workspace_id: w.id, data: { legalName: name, uei, naics, contact: email, updatedAt: new Date().toISOString() } }, 'workspace_id');
+  await db.insert('workspace_settings', { workspace_id: w.id, alert_email: email, digest_enabled: true }).catch(() => {});
+  if (b.samKey && String(b.samKey).trim().length >= 20) await setSecret(env, w.id, 'sam_api_key', String(b.samKey).trim(), email);
+  await db.audit(w.id, 'workspace', `created by ${email} on the trial plan (ends ${trialEnds})`);
+  return { id: w.id, name, plan: 'trial', trialEnds };
+}
+
+const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i;
+
+/** Owners add teammates or an outside adviser (for example an APEX counselor as a viewer). */
+export async function addMember(env: Env, ws: string, by: string, b: any) {
+  const email = String(b.email || '').trim().toLowerCase();
+  const role = ['owner', 'editor', 'viewer'].includes(b.role) ? b.role : 'viewer';
+  if (!EMAIL.test(email)) throw new HttpError(400, 'Enter a valid email address.');
+  const db = svc(env);
+  const [w] = await db.select('workspaces', `select=plan,kind&id=eq.${ws}`);
+  const seats = (PLANS[w?.plan] || PLANS.trial).seats;
+  const [members, invites] = await Promise.all([db.select('workspace_members', `select=user_id&workspace_id=eq.${ws}`), db.select('workspace_invites', `select=email&workspace_id=eq.${ws}`)]);
+  if (members.length + invites.length >= seats && w?.kind !== 'internal') throw new HttpError(402, `Your plan has ${seats} seats.`);
+  await db.upsert('workspace_invites', { email, workspace_id: ws, role, label: String(b.label || '').slice(0, 80) || null }, 'email,workspace_id');
+  // Someone who already has a CloudGovSI login joins at once; others join the first time they sign in.
+  const u = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?filter=${enc(email)}`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY!, authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY } }).then(r => r.json()).catch(() => ({})) as any;
+  const hit = (u.users || []).find((x: any) => String(x.email).toLowerCase() === email);
+  if (hit) await db.upsert('workspace_members', { workspace_id: ws, user_id: hit.id, role }, 'workspace_id,user_id');
+  await db.audit(ws, 'member', `${email} added as ${role}${b.label ? ' (' + String(b.label).slice(0, 40) + ')' : ''} by ${by}`);
+  return { ok: true, joined: !!hit };
+}
+
+export async function removeMember(env: Env, ws: string, by: string, email: string) {
+  email = email.trim().toLowerCase();
+  const db = svc(env);
+  await db.call(`/workspace_invites?workspace_id=eq.${ws}&email=eq.${enc(email)}`, { method: 'DELETE' });
+  const u = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?filter=${enc(email)}`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY!, authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY } }).then(r => r.json()).catch(() => ({})) as any;
+  const hit = (u.users || []).find((x: any) => String(x.email).toLowerCase() === email);
+  if (hit) {
+    const owners = await db.select('workspace_members', `select=user_id&workspace_id=eq.${ws}&role=eq.owner`);
+    if (owners.length === 1 && owners[0].user_id === hit.id) throw new HttpError(400, 'A workspace needs at least one owner.');
+    await db.call(`/workspace_members?workspace_id=eq.${ws}&user_id=eq.${hit.id}`, { method: 'DELETE' });
+  }
+  await db.audit(ws, 'member', `${email} removed by ${by}`);
+  return { ok: true };
+}
+
+export async function listMembers(env: Env, ws: string) {
+  const db = svc(env);
+  const [members, invites] = await Promise.all([db.select('workspace_members', `select=user_id,role,created_at&workspace_id=eq.${ws}`), db.select('workspace_invites', `select=email,role,label,created_at&workspace_id=eq.${ws}`)]);
+  return { members, invites };
+}
+
+export async function planInfo(env: Env, ws: string) {
+  const [w] = await svc(env).select('workspaces', `select=name,kind,plan,status,trial_ends,usage_month,claude_calls,inbound_token&id=eq.${ws}`);
+  const plan = PLANS[w.plan] || PLANS.trial;
+  const used = w.usage_month === month() ? w.claude_calls : 0;
+  const inbound = env.INBOUND_ADDRESS ? (w.kind === 'internal' ? env.INBOUND_ADDRESS : env.INBOUND_ADDRESS.replace('@', `+${w.inbound_token}@`)) : '';
+  return { name: w.name, kind: w.kind, plan: w.plan, planName: plan.name, status: w.status, trialEnds: w.trial_ends, used, allowance: w.kind === 'internal' ? null : plan.claudeCalls, seats: plan.seats, inbound, secrets: await secretInfo(env, ws) };
+}
+
+/* ---------- operator console: counts only, never a tenant's content ---------- */
+
+export function isOperator(env: Env & { PLATFORM_ADMINS?: string }, email: string) {
+  const list = String(env.PLATFORM_ADMINS || env.INBOUND_OWNER_ADDRESSES || '').toLowerCase().split(/[,\s]+/).filter(Boolean);
+  return list.includes(email.toLowerCase());
+}
+
+export async function tenants(env: Env) {
+  return svc(env).rpc('tenant_summary', {});
+}
+
+export async function setTenant(env: Env, id: string, by: string, b: any) {
+  const p: any = {};
+  if (b.plan && PLANS[b.plan] && b.plan !== 'internal') p.plan = b.plan;
+  if (['active', 'suspended'].includes(b.status)) p.status = b.status;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(b.trial_ends || '')) p.trial_ends = b.trial_ends;
+  if (!Object.keys(p).length) throw new HttpError(400, 'Nothing to change.');
+  const [w] = await svc(env).select('workspaces', `select=kind&id=eq.${enc(id)}`);
+  if (!w || w.kind === 'internal') throw new HttpError(400, 'That workspace cannot be changed here.');
+  await svc(env).update('workspaces', `id=eq.${enc(id)}`, p);
+  await svc(env).audit(id, 'operator', `${Object.entries(p).map(([k, v]) => `${k}=${v}`).join(', ')} by ${by}`);
+  return { ok: true };
+}
+
+/** Workspaces whose morning run hasn't happened today, oldest first (customers; the operator's runs on its own cron). */
+export async function dueForDaily(env: Env, n = 1) {
+  return svc(env).select('workspaces', `select=id,name&kind=eq.customer&status=eq.active&or=(last_daily.is.null,last_daily.lt.${today()})&order=last_daily.asc.nullsfirst&limit=${n}`);
+}
+
+export async function markDaily(env: Env, ws: string) {
+  await svc(env).update('workspaces', `id=eq.${ws}`, { last_daily: today() });
+}
+
+export async function workspaceForInbound(env: Env, to: string) {
+  const m = String(to || '').toLowerCase().match(/\+([a-z0-9]{6,32})@/);
+  if (!m) return env.DEFAULT_WORKSPACE_ID;
+  const [w] = await svc(env).select('workspaces', `select=id&inbound_token=eq.${enc(m[1])}&status=eq.active`);
+  return w?.id || null;
+}

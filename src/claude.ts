@@ -13,6 +13,10 @@ export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: s
 }
 
 async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens: number, docs: PdfDoc[] = []): Promise<T> {
+  // Per-workspace plan limits and metering (see tenancy.ts).
+  const t = env as any;
+  if (t.__blocked) throw new HttpError(402, t.__blocked);
+  if (t.__calls) t.__calls.n++;
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, 'ANTHROPIC_API_KEY is not set.');
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',

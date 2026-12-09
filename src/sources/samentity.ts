@@ -12,7 +12,7 @@ export type SamEntity = {
 };
 
 export async function samEntity(env: Env, uei: string): Promise<SamEntity> {
-  if (!env.SAM_API_KEY) throw new HttpError(500, 'SAM_API_KEY is not set.');
+  if (!env.SAM_API_KEY) throw new HttpError(400, 'Add your SAM.gov API key in Alerts & integrations first.');
   const q = new URLSearchParams({ api_key: env.SAM_API_KEY, ueiSAM: uei, includeSections: 'entityRegistration,coreData,assertions' });
   const r = await fetch('https://api.sam.gov/entity-information/v3/entities?' + q, { signal: AbortSignal.timeout(30000) });
   const j: any = await r.json().catch(() => ({}));

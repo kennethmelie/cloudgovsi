@@ -42,9 +42,10 @@ export async function requestSignin(env: Env, email: string, ip: string, origin 
   const db = new Db(env, 'service');
 
   // Same answer for invited and uninvited addresses, so this can't be used to probe who has access.
-  const done = { sent: true, message: `If ${email} is invited, a sign-in code is on its way.` };
+  const done = { sent: true, message: `A sign-in code is on its way to ${email}.` };
+  // Invited people join their company's workspace; anyone else gets a login and starts their own workspace (self-serve SaaS).
   const invited = await db.select('workspace_invites', `select=email&email=eq.${enc(email)}&limit=1`);
-  if (!invited.length) return done;
+  if (!invited.length && (env as any).SIGNUP_OPEN === 'false') return done;
 
   const hourAgo = new Date(Date.now() - 3600e3).toISOString();
   const recent = await db.select('signin_requests', `select=at&email=eq.${enc(email)}&at=gte.${hourAgo}&order=at.desc&limit=10`);
@@ -52,6 +53,12 @@ export async function requestSignin(env: Env, email: string, ip: string, origin 
   if (recent.length >= 6) throw new HttpError(429, 'Six codes were sent in the last hour. Use the newest one, or try again later.');
   await db.insert('signin_requests', { email, ip: ip.slice(0, 64) || null });
 
+  // A new address needs a login before a code can be issued for it.
+  await fetch(env.SUPABASE_URL + '/auth/v1/admin/users', {
+    method: 'POST',
+    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ email, email_confirm: true }),
+  }).catch(() => null); // 422 when the login already exists: fine
   const r = await fetch(env.SUPABASE_URL + '/auth/v1/admin/generate_link', {
     method: 'POST',
     headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'content-type': 'application/json' },

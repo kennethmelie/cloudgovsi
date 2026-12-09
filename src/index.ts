@@ -5,6 +5,7 @@ import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteLis
 import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
+import { addMember, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
@@ -41,9 +42,22 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   const me = await requireUser(req, env);
-  const db = new Db(env, me);
-  const ws = await db.workspaceFor(me.userId);
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
+  // Before a workspace exists: who am I, which workspaces can I open, start a new one.
+  if (parts[0] === 'me' && req.method === 'GET') return json({ email: me.email, workspaces: await myWorkspaces(env, me.userId), operator: isOperator(env, me.email) });
+  if (parts[0] === 'workspaces' && req.method === 'POST') return json(await createWorkspace(env, me.userId, me.email, await req.json().catch(() => ({}))));
+  if (parts[0] === 'admin') {
+    if (!isOperator(env, me.email)) throw new HttpError(403, 'Operator only.');
+    if (req.method === 'GET') return json(await tenants(env));
+    if (req.method === 'PATCH' && parts[1]) return json(await setTenant(env, decodeURIComponent(parts[1]), me.email, await req.json().catch(() => ({}))));
+    throw new HttpError(404, 'No such endpoint.');
+  }
+  const pick = await pickWorkspace(env, me.userId, req.headers.get('x-workspace'));
+  const ws = pick.id;
+  // Everything below runs with this workspace's own environment: its SAM.gov key, its plan, its usage meter.
+  env = await tenantEnv(env, ws);
+  (req as any).__tenant = env;
+  const db = new Db(env, me);
   if (req.method === 'POST' && parts[0] === 'docs') return json(await uploadDoc(env, db, ws, me.email, await req.formData()));
   const body: any = req.method === 'GET' || req.method === 'DELETE' ? {} : await req.json().catch(() => ({}));
   const id = parts[1] ? decodeURIComponent(parts[1]) : '';
@@ -163,6 +177,18 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'PATCH vault': return json(await setDates(db, ws, id, body));
     case 'GET bundle': return bundle(env, db, ws, id);
     case 'GET packagedocs': { const [o] = await db.select<Opportunity>('opportunities', `select=*&${f}&id=eq.${enc(id)}`); if (!o) throw new HttpError(404, 'Bid not found.'); return json(await packageDocs(db, ws, o)); }
+    case 'GET plan': return json({ ...(await planInfo(env, ws)), role: pick.role });
+    case 'PUT secret': {
+      if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can change keys.');
+      const name = String(body.name || ''); const value = String(body.value || '').trim();
+      if (name !== 'sam_api_key') throw new HttpError(400, 'Unknown key.');
+      if (value.length < 20) throw new HttpError(400, 'That does not look like a SAM.gov API key.');
+      if ((env as TenantEnv).__kind === 'internal') throw new HttpError(400, "The operator's own key is set in the Worker settings.");
+      await setSecret(env, ws, name, value, me.email); return json({ ok: true });
+    }
+    case 'GET members': return json(await listMembers(env, ws));
+    case 'POST members': { if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can add people.'); return json(await addMember(env, ws, me.email, body)); }
+    case 'DELETE members': { if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can remove people.'); return json(await removeMember(env, ws, me.email, id)); }
     case 'POST reconcile': return json(await reconcileProfile(env, db, ws, body.apply !== false));
     case 'GET campaign': return json(await campaignState(db, ws));
     case 'PUT campaign': return json(await saveSettings(db, ws, body, me.email));
@@ -287,20 +313,45 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   throw new HttpError(404, 'No such endpoint.');
 }
 
+/** The 10-minute cron: each workspace runs with its own key, plan and meter; one failing never stops the rest. */
+async function tick(env: Env, db: Db) {
+  const live = await db.select('campaigns', 'select=workspace_id&enabled=is.true');
+  for (const c of live) {
+    const t = await tenantEnv(env, c.workspace_id).catch(() => null);
+    if (!t || t.__blocked) continue;
+    try { await workQueue(t, db, c.workspace_id, live.length > 3 ? 1 : 3); } catch (e) { console.error('campaign', c.workspace_id, e); } finally { await flushUsage(env, t); }
+  }
+  for (const w of await dueForDaily(env, 1)) {
+    const t = await tenantEnv(env, w.id);
+    await markDaily(env, w.id);
+    if (t.__blocked) continue;
+    try { await daily(t, db, w.id); } catch (e) { console.error('daily', w.id, e); } finally { await flushUsage(env, t); }
+  }
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const res = await this.handle(req, env);
+    const t = (req as any).__tenant as TenantEnv | undefined;
+    if (t) ctx.waitUntil(flushUsage(env, t));
+    return res;
+  },
+
+  async handle(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/mcp') {
       try {
         const k = await workspaceForKey(env, req);
         if (!k) return json({ error: 'Send a CloudGovSI API key as a Bearer token.' }, 401);
-        return await mcp(req, env, k);
+        const t = await tenantEnv(env, k.ws);
+        try { return await mcp(req, t, k); } finally { await flushUsage(env, t); }
       } catch (e: any) { return json({ error: e?.message || 'Server error' }, e instanceof HttpError ? e.status : 500); }
     }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       return await api(req, env, url);
     } catch (e: any) {
+      if (e instanceof HttpError && e.message === 'no_workspace') return json({ error: 'no_workspace' }, 409);
       const status = e instanceof HttpError ? e.status : 500;
       if (status === 500) console.error(e);
       return json({ error: e?.message || 'Server error' }, status);
@@ -318,15 +369,21 @@ export default {
     const source = check.source || detected;
     if (!source) { message.setReject('Only Public Purchase or IonWave bid notices are accepted'); return; }
     const db = new Db(env, 'service');
-    try { await ingestEmail(env, db, env.DEFAULT_WORKSPACE_ID, source, subject, snap); }
+    // bids+<token>@ reaches that workspace; plain bids@ is the operator's own.
+    const ws = await workspaceForInbound(env, message.to);
+    if (!ws) { message.setReject('Unknown CloudGovSI inbox'); return; }
+    const t = await tenantEnv(env, ws);
+    try { await ingestEmail(t, db, ws, source, subject, snap); }
     catch (e) { console.error('email ingest', e); }
+    finally { await flushUsage(env, t); }
   },
 
   /** Morning run: scans, amendment watch, stale and lapsed pursuits, reminders and the digest. */
   async scheduled(ev: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     const db = new Db(env, 'service');
     // Every 10 minutes: prepare the next campaign packages. Once a day: the full morning run.
-    if (ev.cron === '*/10 * * * *') { ctx.waitUntil(workQueue(env, db, env.DEFAULT_WORKSPACE_ID, 3).catch(e => console.error('campaign queue', e))); return; }
-    ctx.waitUntil(daily(env, db, env.DEFAULT_WORKSPACE_ID).catch(e => console.error('daily', e)));
+    // Every 10 minutes: campaign packages for every workspace with a campaign on, then one customer's morning run.
+    if (ev.cron === '*/10 * * * *') { ctx.waitUntil(tick(env, db).catch(e => console.error('tick', e))); return; }
+    ctx.waitUntil((async () => { const t = await tenantEnv(env, env.DEFAULT_WORKSPACE_ID); try { await daily(t, db, env.DEFAULT_WORKSPACE_ID); } finally { await flushUsage(env, t); } })().catch(e => console.error('daily', e)));
   },
 };

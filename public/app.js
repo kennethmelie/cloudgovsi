@@ -5,19 +5,22 @@ const STAGES = [['new','New match','#579bfc'],['qualify','Qualifying','#a25ddc']
 const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' }, 'Grants.gov': { c: '#037f4c', desc: 'Federal grants from the public Grants.gov API, forecasted and posted. No login.' }, 'Recompete': { c: '#784bd1', desc: 'Contracts in your NAICS codes ending in 3 to 18 months, from USAspending.gov.' }, 'IonWave': { c: '#ff642e', desc: 'Bid notices from agencies on IonWave, such as University of Kansas eBids. CloudGovSI never signs in.' } };
 const TABS = [['overview','Overview'],['eligibility','Eligibility'],['technical','Technical'],['forms','Forms & certifications'],['pricing','Pricing'],['pastPerformance','Past performance'],['personnel','Personnel'],['submission','Submission'],['matrix','Compliance matrix']];
 const ST = { met: ['Met','var(--green)'], gap: ['Gap','var(--red)'], open: ['Confirm','var(--orange)'] };
-const TITLES = { board: ['Pursuit board','Every opportunity from SAM.gov, NJSTART, Grants.gov, Public Purchase, IonWave and recompete forecasts, scored for CloudOneSoftware as prime.'], discover: ['Discover','Scan the three sources, or add one solicitation by link or pasted text.'], contract: ['Requirements','Every requirement of the selected contract, by area.'], submit: ['Submission','Claude fills the application and asks you for what only you know.'], profile: ['Capture profile','What Claude knows about the company when it scores and writes.'], ledger: ['Audit ledger','Hash-chained record of every scan, score, draft and submission.'] };
+const TITLES = { board: ['Pursuit board','Every opportunity from SAM.gov, NJSTART, Grants.gov, Public Purchase, IonWave and recompete forecasts, scored for your company as prime.'], discover: ['Discover','Scan the three sources, or add one solicitation by link or pasted text.'], contract: ['Requirements','Every requirement of the selected contract, by area.'], submit: ['Submission','Claude fills the application and asks you for what only you know.'], profile: ['Capture profile','What Claude knows about the company when it scores and writes.'], ledger: ['Audit ledger','Hash-chained record of every scan, score, draft and submission.'] };
 
 let threshold = 85; try { threshold = +localStorage.getItem('cgsi-pwin') || 85; } catch (e) {}
 const S = { opps: {}, req: {}, drafts: {}, profile: null, ledger: [], runs: [], sel: null, view: 'board', tab: 'overview' };
 let sb = null, token = '', inbound = '';
 
 async function api(path, method = 'GET', body) {
-  const r = await fetch('/api/' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
+  let wsPick = ''; try { wsPick = localStorage.getItem('cgsi-ws') || ''; } catch (e) {}
+  const r = await fetch('/api/' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, ...(wsPick ? { 'x-workspace': wsPick } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { const why = j.error || 'Your session ended.'; await sb.auth.signOut(); showGate(); $('#gateMsg').textContent = why + ' Ask for a new code.'; }
+  if (r.status === 409 && j.error === 'no_workspace') { showOnboard(); throw new Error('Set up your company workspace first.'); }
   if (!r.ok) throw new Error(j.error || 'Request failed');
   return j;
 }
+function showOnboard() { $('#app').hidden = true; $('#gate').hidden = false; $('#signin').hidden = true; $('#codeForm').hidden = true; $('#onboardForm').hidden = false; }
 async function load() {
   const d = await api('state');
   S.opps = {}; d.opportunities.forEach(o => S.opps[o.id] = o);
@@ -162,7 +165,7 @@ document.addEventListener('click', async e => {
   if (id === 'saveDraft' && o) busy(e.target, 'Saving…', async () => { await api('draft/' + encodeURIComponent(o.id), 'PUT', { fields: collectFields(o), answers: collectAnswers(o) }); await load(); });
   if (id === 'pkg' && o) busy(e.target, 'Packaging…', async () => {
     const fields = collectFields(o); const rq = S.req[o.id] || {};
-    const md = `# ${o.title}\n${o.number || ''} · ${o.agency || ''} · Due ${o.due || ''}\nPrepared for ${(S.profile || {}).legalName || 'CloudOneSoftware'} as prime, no subcontractors\n\n` + [...new Set(fields.map(f => f.section))].map(s => `## ${s}\n\n` + fields.filter(f => f.section === s).map(f => `### ${f.label}\n\n${f.value}\n`).join('\n')).join('\n') + `\n## Compliance matrix\n\n| Requirement | Ref | Status |\n|---|---|---|\n` + Object.values(rq.tabs || {}).flat().map(x => `| ${x.text.replace(/\|/g, '/')} | ${x.ref.replace(/\|/g, '/')} | ${ST[x.status][0]} |`).join('\n');
+    const md = `# ${o.title}\n${o.number || ''} · ${o.agency || ''} · Due ${o.due || ''}\nPrepared for ${(S.profile || {}).legalName || 'the company'} as prime, no subcontractors\n\n` + [...new Set(fields.map(f => f.section))].map(s => `## ${s}\n\n` + fields.filter(f => f.section === s).map(f => `### ${f.label}\n\n${f.value}\n`).join('\n')).join('\n') + `\n## Compliance matrix\n\n| Requirement | Ref | Status |\n|---|---|---|\n` + Object.values(rq.tabs || {}).flat().map(x => `| ${x.text.replace(/\|/g, '/')} | ${x.ref.replace(/\|/g, '/')} | ${ST[x.status][0]} |`).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); a.download = (o.number || o.title).replace(/[^A-Za-z0-9]+/g, '-').slice(0, 60) + '-response.md'; a.click();
     await api('draft/' + encodeURIComponent(o.id), 'PUT', { fields, packaged: true }); await load();
   });
@@ -176,7 +179,7 @@ $('#pwin').value = threshold; $('#pwinOut').textContent = threshold + '%';
 $('#pwin').addEventListener('input', e => { threshold = +e.target.value; $('#pwinOut').textContent = threshold + '%'; try { localStorage.setItem('cgsi-pwin', threshold); } catch (x) {} render(); });
 $('#onlyMatch').addEventListener('change', renderBoard);
 
-function showGate() { $('#app').hidden = true; $('#gate').hidden = false; }
+function showGate() { $('#app').hidden = true; $('#gate').hidden = false; $('#signin').hidden = false; $('#onboardForm').hidden = true; }
 function showApp() { $('#gate').hidden = true; $('#app').hidden = false; load().catch(e => note(e.message)); }
 const gateMsg = t => { $('#gateMsg').textContent = t; };
 function showCode(email, code) {
@@ -212,7 +215,7 @@ $('#codeForm').addEventListener('submit', async e => {
 (() => { const m = location.hash.match(/^#signin=([^&]+)&code=(\d{6,10})$/); if (!m) return; const email = decodeURIComponent(m[1]); $('#email').value = email; showCode(email, m[2]); gateMsg('Click Sign in to finish.'); })();
 
 function X() { return window.CGSX || {}; }
-window.CGS = { S, $, $$, esc, api, load, busy, go, render, note, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
+window.CGS = { S, $, $$, esc, api, load, busy, go, render, note, showApp, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
 (async () => {
   const cfg = await fetch('/api/config').then(r => r.json());
   sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); inbound = cfg.inbound || '';

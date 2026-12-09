@@ -14,13 +14,23 @@
 <body>
 <div class="gate" id="gate" hidden>
   <form id="signin">
-    <div class="logo" style="padding:0"><div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><small>CloudOneSoftware capture</small></div></div>
-    <h1>Sign in</h1>
-    <p style="margin:0;color:var(--mute)">We email you a 6-digit code. Only invited addresses get in.</p>
+    <div class="logo" style="padding:0"><div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><small>Government contract capture</small></div></div>
+    <h1>Sign in or start free</h1>
+    <p style="margin:0;color:var(--mute)">We email you a 6-digit code. New here? The same code starts a 14-day trial workspace for your company.</p>
     <label for="email" class="sr">Email</label>
-    <input type="email" id="email" required placeholder="you@cloudonesoftware.com" autocomplete="email">
+    <input type="email" id="email" required placeholder="you@yourcompany.com" autocomplete="email">
     <button class="pri" type="submit">Email me a code</button>
     <div id="gateMsg" role="status" style="color:var(--mute);font-size:14px"></div>
+  </form>
+  <form id="onboardForm" hidden>
+    <h1>Set up your company</h1>
+    <p style="margin:0;color:var(--mute)">Your workspace is private to your company. Nobody else on CloudGovSI can see it.</p>
+    <label for="obCompany">Company legal name</label><input id="obCompany" required maxlength="120" autocomplete="organization">
+    <label for="obUei">SAM.gov UEI (optional)</label><input id="obUei" maxlength="12" placeholder="12 characters">
+    <label for="obNaics">NAICS codes (optional, comma separated)</label><input id="obNaics" placeholder="541511, 541512">
+    <label for="obSam">Your SAM.gov public API key (optional, needed to scan SAM.gov)</label><input id="obSam" autocomplete="off" placeholder="sam.gov → your profile → Public API Key">
+    <button class="pri" type="submit">Create my workspace</button>
+    <div id="obMsg" role="status" style="color:var(--mute);font-size:14px"></div>
   </form>
   <form id="codeForm" hidden>
     <p style="margin:0">Enter the code sent to <b id="codeEmail"></b></p>
@@ -32,7 +42,7 @@
 
 <div class="app" id="app" hidden>
   <nav class="rail" id="rail">
-    <div class="logo"><div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><small>CloudOneSoftware capture</small></div></div>
+    <div class="logo"><div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><small id="brandSub">Government contract capture</small></div></div>
     <button class="nav on" data-v="board"><b style="background:var(--blue)"></b>Pursuit board<span class="ct" id="ctBoard"></span></button>
     <button class="nav" data-v="firstwin"><b style="background:#ff2e93"></b>First Win<span class="ct" id="ctFw"></span></button>
     <button class="nav" data-v="campaign"><b style="background:#c03cf0"></b>Campaign<span class="ct" id="ctCamp"></span></button>
@@ -45,7 +55,9 @@
     <button class="nav" data-v="reports"><b style="background:#037f4c"></b>Reports</button>
     <button class="nav" data-v="docs"><b style="background:#ffcb00"></b>Document hub</button>
     <button class="nav" data-v="profile"><b style="background:var(--sky)"></b>Capture profile</button>
+    <button class="nav" data-v="workspace"><b style="background:#a93cff"></b>Workspace &amp; team</button>
     <button class="nav" data-v="settings"><b style="background:#333"></b>Alerts &amp; integrations</button>
+    <button class="nav" data-v="operator" id="navOperator" hidden><b style="background:#ff2e93"></b>Operator console</button>
     <button class="nav" data-v="ledger"><b style="background:var(--grey)"></b>Audit ledger</button>
     <div class="who"><span id="whoEmail"></span><br><button class="ghost copy" id="signout" style="margin-top:6px">Sign out</button></div>
   </nav>
@@ -101,6 +113,8 @@
     <section class="view" id="v-reports" hidden><div id="reports"></div></section>
     <section class="view" id="v-docs" hidden><div id="vault"></div><div id="docs" style="margin-top:22px"></div></section>
     <section class="view" id="v-settings" hidden><div id="settings"></div></section>
+    <section class="view" id="v-workspace" hidden><div id="workspace"></div></section>
+    <section class="view" id="v-operator" hidden><div id="operator"></div></section>
     <section class="view" id="v-ledger" hidden>
       <div class="bar"><span class="grow" id="ledState"></span><button class="ghost" id="ledCsv">Export CSV</button><button class="ghost" id="verify">Verify chain</button></div>
       <div id="ledger"></div>
@@ -114,6 +128,7 @@
 <script src="/firstwin.js"></script>
 <script src="/campaign.js"></script>
 <script src="/vault.js"></script>
+<script src="/tenant.js"></script>
 <script src="/check.js"></script>
 </body>
 </html>

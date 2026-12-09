@@ -38,7 +38,7 @@ function settings() {
       <div class="field"><label for="cgP">Minimum pWin</label><input id="cgP" type="number" min="0" max="100" value="${s.min_pwin}"></div>
       <div class="field"><label for="cgD">Minimum days left</label><input id="cgD" type="number" min="1" max="30" value="${s.min_days_left}"></div>
       <div class="field"><label for="cgR">Maximum red-team risk</label><input id="cgR" type="number" min="0" max="100" value="${s.max_risk}"></div>
-      <div class="field"><label for="cgA">Approver (only this person can approve)</label><input id="cgA" type="email" value="${esc(s.approver_email || '')}" placeholder="kmelie@cloudonesoftware.com"></div>
+      <div class="field"><label for="cgA">Approver (only this person can approve)</label><input id="cgA" type="email" value="${esc(s.approver_email || '')}" placeholder="approver@yourcompany.com"></div>
       <div class="field cglanes"><label>Lanes</label><div>${Object.entries(L).map(([k, n]) => `<label class="chk"><input type="checkbox" class="cgL" value="${k}" ${s.lanes.includes(k) ? 'checked' : ''}><span class="cgsw" style="background:${LANEC[k]}"></span>${esc(n)}</label>`).join('')}</div></div>
       <label class="chk"><input type="checkbox" id="cgRef" ${s.reference_confirmed ? 'checked' : ''}> Jessie Huang has agreed to be listed as a reference</label>
     </div>
@@ -77,7 +77,7 @@ function detail(i) {
   if (['ready', 'blocked', 'needs_input', 'packaged'].includes(i.status)) {
     h += `<div class="cggov"><h4>Approval</h4>${blocking.length ? `<p class="muted">Approval opens when every automated gate passes. Still open: ${blocking.map(x => esc(x.label)).join('; ')}.</p>` : ''}
       <label class="chk"><input type="checkbox" class="cgatt" data-k="reviewed"> I read the full response and the compliance matrix.</label>
-      <label class="chk"><input type="checkbox" class="cgatt" data-k="certs"> The facts, prices, reps and certifications in it are true for CloudOneSoftware.</label>
+      <label class="chk"><input type="checkbox" class="cgatt" data-k="certs"> The facts, prices, reps and certifications in it are true for ${esc((S.profile || {}).legalName || 'our company')}.</label>
       <label class="chk"><input type="checkbox" class="cgatt" data-k="reference"> Every person listed as a reference has agreed to be listed.</label>
       <div class="bar"><button class="pri" data-cgapprove="${esc(i.opportunity_id)}" ${blocking.length ? 'disabled' : ''}>Approve this package</button><input id="cgRej" placeholder="Reason to reject" style="max-width:280px"><button class="ghost" data-cgreject="${esc(i.opportunity_id)}">Reject</button></div></div>`;
   }

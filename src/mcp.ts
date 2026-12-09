@@ -64,7 +64,7 @@ export async function mcp(req: Request, env: Env, auth: { ws: string; db: Db }) 
   if (msg.id === undefined) return new Response(null, { status: 202 }); // notification
   switch (msg.method) {
     case 'initialize':
-      return rpc(msg.id, { protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'cloudgovsi', version: '1.1.0' }, instructions: 'CloudGovSI capture board for CloudOneSoftware: opportunities scored for pWin as prime with no subcontractors.' });
+      return rpc(msg.id, { protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'cloudgovsi', version: '1.1.0' }, instructions: 'CloudGovSI capture board for this workspace: opportunities scored for pWin as prime with no subcontractors.' });
     case 'ping': return rpc(msg.id, {});
     case 'tools/list': return rpc(msg.id, { tools: TOOLS });
     case 'tools/call':
