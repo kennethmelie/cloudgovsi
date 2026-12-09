@@ -4,6 +4,7 @@ import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } f
 import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteList, riskReview, trackRecompete } from './agents';
 import { daily } from './daily';
 import { requestSignin } from './signin';
+import { buildAll, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
 import { deleteDoc, downloadDoc, uploadDoc } from './docs';
 import { docx, xlsx } from './export';
@@ -145,6 +146,15 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST primes': return json(await buildPrimes(env, db, ws));
     case 'POST teaming': return json(await teamingDraft(env, db, ws, String(body.kind || ''), String(body.id || '')));
     case 'PATCH teaming': return json(await setTeaming(db, ws, String(body.kind || ''), id, body));
+    case 'GET firstwin': return json(await firstWinState(db, ws));
+    case 'POST firstwin': {
+      const a = String(body.action || 'all');
+      if (a === 'playbook') return json(await buildPlaybook(env, db, ws));
+      if (a === 'runbook') return json(await buildRunbook(env, db, ws, String(body.id || '')));
+      return json(await buildAll(env, db, ws, !!body.onlyMissing));
+    }
+    case 'PATCH firstwin': return json(await setStep(db, ws, id, String(body.step || ''), !!body.done));
+    case 'POST firstwintasks': return json(await runbookToTasks(db, ws, String(body.id || ''), me.email));
     case 'GET recompetes': return json(await recompeteList(db, ws));
     case 'POST recompetes': return json({ id: await trackRecompete(env, db, ws, body || {}) });
     case 'POST tasks': {

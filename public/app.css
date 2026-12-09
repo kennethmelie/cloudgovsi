@@ -191,3 +191,24 @@ td small{display:block;color:var(--mute);font-size:12px}
 #subcontract td button{white-space:nowrap}
 @media(max-width:820px){.rail>*{flex:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* First Win */
+.fwhead h2{margin:0 0 4px;font-size:clamp(22px,2.6vw,30px);line-height:1.15;letter-spacing:-.02em}
+.fwhead{margin-bottom:16px}
+.fwnum b{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.fwul{margin:4px 0 0;padding-left:20px;font-size:14px}
+.fwul li{margin:2px 0}
+.fwplan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-bottom:18px}
+.fwplan>div{background:var(--panel);border-radius:8px;padding:12px}
+.fwplan h4{margin:0}
+.fwchips{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding-bottom:4px}
+.fwchips button{flex:none;white-space:nowrap}
+.fwsteps{list-style:none;margin:0 0 20px;padding:0;border-left:3px solid var(--line)}
+.fwsteps li{position:relative;padding:8px 0 10px 18px}
+.fwsteps li::before{content:"";position:absolute;left:-8px;top:14px;width:13px;height:13px;border-radius:50%;background:var(--bg);border:3px solid var(--line)}
+.fwsteps li.done::before{background:var(--green);border-color:var(--green)}
+.fwsteps li.late::before{border-color:var(--red)}
+.fwsteps li.now::before{border-color:var(--blue);background:var(--blue)}
+.fwsteps li.done b{text-decoration:line-through;opacity:.6}
+.fwsteps .chk{flex-wrap:wrap}
+.fwd{font-variant-numeric:tabular-nums;color:var(--mute);min-width:96px;font-size:13px}
+.fwsteps .fwul{margin-left:26px;color:var(--mute)}

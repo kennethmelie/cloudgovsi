@@ -3,6 +3,7 @@ import { Db } from './db';
 import { notify, settingsOf } from './notify';
 import { scan } from './pipeline';
 import { scanSubnet, scoreSubs } from './sub';
+import { buildAll } from './firstwin';
 import { pageText } from './sources/browser';
 import { samDescription } from './sources/sam';
 import { Env, Opportunity } from './types';
@@ -27,6 +28,9 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
     scanSubnet(env, db, ws, 12).then(r => { subnet = `${r.read} read, ${r.fresh} new`; }, (e: any) => { subnet = 'failed: ' + String(e?.message || e).slice(0, 120); }),
   ]);
   try { await scoreSubs(env, db, ws, undefined, true); } catch (e) { console.error('sub score', e); }
+  // First Win engine: refresh the playbook on today's bids; build runbooks only for focus bids that lack one.
+  let firstWin = '';
+  try { const r = await buildAll(env, db, ws, true); firstWin = `First Win: playbook refreshed, ${r.runbooks} new runbook${r.runbooks === 1 ? '' : 's'}`; } catch (e: any) { firstWin = 'First Win: ' + String(e?.message || e).slice(0, 120); }
 
   // Amendment watch on pursuits we are actively working.
   const tracked = await db.select<Opportunity>('opportunities', `select=*&workspace_id=eq.${ws}&stage=in.${TRACKED}&url=not.is.null&limit=40`);
@@ -74,6 +78,7 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   if (amended.length) lines.push('Amendments detected:', ...amended.map(a => '- ' + a), '');
   if (stale.length) lines.push(`Stale pursuits (no change in ${s.stale_days || 14} days):`, ...stale.map(o => `- ${o.title} (${o.stage})`), '');
   if (lapsed.length) lines.push('Moved to No bid after the deadline passed:', ...lapsed.map(o => '- ' + o.title), '');
+  if (firstWin) lines.push(firstWin, '');
   lines.push('Scans: ' + Object.entries(report).map(([k, v]) => `${k} ${v}`).join('; ') + `; SBA SUBNet ${subnet}`);
 
   const worthSending = fresh.length || subFresh.length || dueSoon.length || tasksSoon.length || amended.length || stale.length || lapsed.length;
