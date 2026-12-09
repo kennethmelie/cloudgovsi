@@ -245,3 +245,14 @@ export async function workspaceForInbound(env: Env, to: string) {
   const [w] = await svc(env).select('workspaces', `select=id&inbound_token=eq.${enc(m[1])}&status=eq.active`);
   return w?.id || null;
 }
+
+/** Where to send mail a person must act on: the operator's own address for the operator workspace, else the first owner. */
+export async function ownerEmail(env: Env, ws: string) {
+  const db = svc(env);
+  const [w] = await db.select('workspaces', `select=kind&id=eq.${ws}`);
+  if (w?.kind === 'internal') return String(env.INBOUND_OWNER_ADDRESSES || '').split(',')[0].trim();
+  const [m] = await db.select('workspace_members', `select=user_id&workspace_id=eq.${ws}&role=eq.owner&adviser=eq.false&order=created_at.asc&limit=1`);
+  if (!m) return '';
+  const u = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${m.user_id}`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY!, authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY } }).then(r => r.json()).catch(() => ({})) as any;
+  return String(u.email || '');
+}

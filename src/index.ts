@@ -5,7 +5,7 @@ import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteLis
 import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
-import { addMember, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
+import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
 import { contacts, laborRates } from './intel';
@@ -403,6 +403,11 @@ export default {
     // bids+<token>@ reaches that workspace; plain bids@ is the operator's own.
     const ws = await workspaceForInbound(env, message.to);
     if (!ws) { message.setReject('Unknown CloudGovSI inbox'); return; }
+    // Sign-up confirmations (newsletters, APEX, BidNet) need a person to click: pass them to the workspace owner, or the operator.
+    if (/confirm|verify|activate|subscription|welcome|double opt|opt-in|account/i.test(subject)) {
+      const to = await ownerEmail(env, ws).catch(() => '');
+      if (to) { try { await message.forward(to); } catch (e) { console.error('forward', e); } }
+    }
     const t = await tenantEnv(env, ws);
     try { if (source === 'News') await ingestNewsEmail(t, db, ws, subject, snap); else await ingestEmail(t, db, ws, source, subject, snap); }
     catch (e) { console.error('email ingest', e); }
