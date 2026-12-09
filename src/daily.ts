@@ -41,7 +41,7 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
     try {
       let current = '';
       if (o.source === 'SAM.gov' && /^https:\/\/api\.sam\.gov\//.test(String(o.detail || ''))) current = await samDescription(env, String(o.detail));
-      if (!current && o.url && !/publicpurchase\.com|ionwave\.net/.test(o.url)) current = await pageText(env, o.url);
+      if (!current && o.url && o.source !== 'SAM.gov' && !/publicpurchase\.com|ionwave\.net/.test(o.url)) current = await pageText(env, o.url);
       if (!current) continue;
       const r = await checkAmendment(env, db, ws, o, current);
       if (r) amended.push(`${o.title}: ${r.summary}${r.impact ? ' Action: ' + r.impact : ''}`);

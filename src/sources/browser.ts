@@ -1,5 +1,5 @@
 import puppeteer from '@cloudflare/puppeteer';
-import { Env } from '../types';
+import { Env, HttpError } from '../types';
 
 /** Public pages only. No source needs a sign-in. */
 export const URLS = {
@@ -12,6 +12,8 @@ export const URLS = {
   njstartBid: (docId: string) => `https://www.njstart.gov/bso/external/bidDetail.sdo?docId=${encodeURIComponent(docId)}&external=true&parentUrl=close`,
   publicPurchaseSearch: 'https://www.publicpurchase.com/gems/browse/search',
 };
+
+let browserDownUntil = 0;
 
 export interface Snapshot { text: string; links: { t: string; h: string }[] }
 
@@ -73,7 +75,10 @@ export async function snapshot(env: Env, url: string, keywords = ''): Promise<Sn
     const quick = await fetchSnapshot(url);
     if (quick) return quick;
   }
-  const browser = await launch(env);
+  // Circuit breaker: once the hosted browser stops answering (daily limit, outage), don't keep trying for 30 minutes.
+  if (Date.now() < browserDownUntil) throw new HttpError(503, 'The hosted browser is resting after repeated failures; try again in a few minutes.');
+  let browser: any;
+  try { browser = await launch(env); } catch (e) { browserDownUntil = Date.now() + 30 * 60e3; throw e; }
   try {
     const page = await browser.newPage();
     await page.setUserAgent(UA);
