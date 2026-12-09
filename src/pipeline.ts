@@ -3,6 +3,8 @@ import { Db, enc } from './db';
 import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './prompts';
 import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
+import { searchGrants } from './sources/grants';
+import { libraryFor } from './docs';
 import { EMAIL_SOURCES, Env, HttpError, Listing, Opportunity, Source } from './types';
 
 export const slug = (s: string) => (s || 'x').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'opp';
@@ -33,7 +35,7 @@ async function fromPage(env: Env, source: Source, snap: Snapshot): Promise<Listi
 }
 
 /** Every source is read from its public pages; no sign-in anywhere. */
-async function readListings(env: Env, source: Source, naics: string[], keywords: string): Promise<Listing[]> {
+async function readListings(env: Env, source: Source, naics: string[], keywords: string, grantKw: string[] = []): Promise<Listing[]> {
   if (source === 'SAM.gov') {
     if (env.SAM_API_KEY) return searchSam(env, naics, keywords);
     const out: Listing[] = [];
@@ -41,6 +43,10 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
     return out;
   }
   if (source === 'NJSTART') return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids));
+  if (source === 'Grants.gov') {
+    const kws = keywords ? [keywords] : grantKw.length ? grantKw : ['software', 'cybersecurity', 'artificial intelligence', 'cloud computing', 'education technology'];
+    return searchGrants(kws.slice(0, 6));
+  }
   // Public Purchase and IonWave hide bids behind sign-ins, so their bids arrive by email instead (see ingestEmail).
   return [];
 }
@@ -97,11 +103,14 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
 
 export async function scan(env: Env, db: Db, ws: string, sources: Source[], naics: string[], keywords: string) {
   const report: Record<string, string> = {};
+  const prof: any = sources.includes('Grants.gov') ? await profileOf(db, ws) : {};
+  const grantKw: string[] = Array.isArray(prof.grantKeywords) ? prof.grantKeywords.map(String).filter(Boolean) : [];
   for (const source of sources) {
     if (EMAIL_SOURCES.includes(source)) { report[source] = 'Arrives by email; nothing to scan'; continue; }
+    if (source === 'Recompete') { report[source] = 'Added from the Recompetes view'; continue; }
     const [run] = await db.insert('scan_runs', { workspace_id: ws, source });
     try {
-      const r = await saveListings(env, db, ws, source, await readListings(env, source, naics, keywords));
+      const r = await saveListings(env, db, ws, source, await readListings(env, source, naics, keywords, grantKw));
       await db.update('scan_runs', `id=eq.${run.id}`, { finished_at: new Date().toISOString(), found: r.found, new_count: r.fresh, status: 'done' });
       await db.audit(ws, 'scan', `${source}: ${r.found} read, ${r.fresh} new`);
       report[source] = `${r.found} read, ${r.fresh} new`;
@@ -149,6 +158,10 @@ export async function extractRequirements(env: Env, db: Db, ws: string, id: stri
     tabs[k] = (r[k] || []).map((x: any, i: number) => ({ id: k + i, text: String(x.text || ''), mandatory: x.mandatory !== false, ref: String(x.ref || ''), status: x.met === 'yes' ? 'met' : x.met === 'no' ? 'gap' : 'open' }));
   }
   await db.upsert('requirements', { workspace_id: ws, opportunity_id: id, overview: r.overview || {}, tabs, extracted_at: new Date().toISOString() }, 'workspace_id,opportunity_id');
+  const contacts = (Array.isArray(r.contacts) ? r.contacts : []).filter((c: any) => c && (c.name || c.email)).slice(0, 8)
+    .map((c: any) => ({ name: String(c.name || ''), title: String(c.title || ''), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || '') ? c.email : '', phone: String(c.phone || ''), role: String(c.role || '') }));
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(r.overview?.due || '') && !o.due ? { due: r.overview.due } : {};
+  await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { contacts, ...due });
   if (o.stage === 'new') await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'qualify' });
   await db.audit(ws, 'requirements', id);
 }
@@ -161,7 +174,7 @@ export async function draft(env: Env, db: Db, ws: string, id: string, answers: R
   const merged = { ...(prev?.answers || {}), ...answers };
   const reqs = Object.entries(req.tabs || {}).flatMap(([k, v]: [string, any]) => v.map((x: any) => ({ tab: k, text: x.text, mandatory: x.mandatory })));
   const existing = (prev?.fields || []).map((f: any) => ({ id: f.id, label: f.label, value: f.value }));
-  const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, draftPrompt(o, req.overview, reqs, await profileOf(db, ws), merged, existing), 16000);
+  const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, draftPrompt(o, req.overview, reqs, await profileOf(db, ws), merged, existing, await libraryFor(db, ws)), 16000);
   const fields = (r.fields || []).map((f: any) => ({ id: slug(f.id || f.label), section: String(f.section || 'Other'), label: String(f.label || ''), value: String(f.value || ''), needsInput: !!f.needsInput, question: String(f.question || '') }));
   await db.upsert('drafts', { workspace_id: ws, opportunity_id: id, fields, answers: merged, drafted_at: new Date().toISOString() }, 'workspace_id,opportunity_id');
   if (['new', 'qualify'].includes(o.stage || 'new')) await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'write' });

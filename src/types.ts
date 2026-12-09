@@ -1,6 +1,9 @@
 export interface Env {
   ASSETS: Fetcher;
   BROWSER: Fetcher;
+  DOCS: R2Bucket;
+  MAILER?: SendEmail;
+  ALERT_FROM?: string;
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -13,8 +16,10 @@ export interface Env {
   INBOUND_OWNER_ADDRESSES?: string;
 }
 
-export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave';
-export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave'];
+export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'Grants.gov' | 'Recompete';
+export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave', 'Grants.gov', 'Recompete'];
+/** Sources the scanner reads on a schedule. */
+export const SCANNED: Source[] = ['SAM.gov', 'NJSTART', 'Grants.gov'];
 /** Sources that arrive by email rather than by scanning. */
 export const EMAIL_SOURCES: Source[] = ['Public Purchase', 'IonWave'];
 
@@ -55,6 +60,7 @@ export interface Opportunity {
   found_at?: string;
   confirmation?: string | null;
   submitted_at?: string | null;
+  [extra: string]: any;
 }
 
 export class HttpError extends Error {

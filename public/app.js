@@ -2,10 +2,10 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STAGES = [['new','New match','#579bfc'],['qualify','Qualifying','#a25ddc'],['write','Writing','#fdab3d'],['ready','Ready to submit','#00c875'],['submitted','Submitted','#037f4c'],['nobid','No bid','#c4c4c4'],['won','Won','#00c875'],['lost','Lost','#df2f4a']];
-const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' }, 'IonWave': { c: '#ff642e', desc: 'Bid notices from agencies on IonWave, such as University of Kansas eBids. CloudGovSI never signs in.' } };
+const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' }, 'Grants.gov': { c: '#037f4c', desc: 'Federal grants from the public Grants.gov API, forecasted and posted. No login.' }, 'Recompete': { c: '#784bd1', desc: 'Contracts in your NAICS codes ending in 3 to 18 months, from USAspending.gov.' }, 'IonWave': { c: '#ff642e', desc: 'Bid notices from agencies on IonWave, such as University of Kansas eBids. CloudGovSI never signs in.' } };
 const TABS = [['overview','Overview'],['eligibility','Eligibility'],['technical','Technical'],['forms','Forms & certifications'],['pricing','Pricing'],['pastPerformance','Past performance'],['personnel','Personnel'],['submission','Submission'],['matrix','Compliance matrix']];
 const ST = { met: ['Met','var(--green)'], gap: ['Gap','var(--red)'], open: ['Confirm','var(--orange)'] };
-const TITLES = { board: ['Pursuit board','Every opportunity from SAM.gov, NJSTART and Public Purchase, scored for CloudOneSoftware as prime.'], discover: ['Discover','Scan the three sources, or add one solicitation by link or pasted text.'], contract: ['Requirements','Every requirement of the selected contract, by area.'], submit: ['Submission','Claude fills the application and asks you for what only you know.'], profile: ['Capture profile','What Claude knows about the company when it scores and writes.'], ledger: ['Audit ledger','Hash-chained record of every scan, score, draft and submission.'] };
+const TITLES = { board: ['Pursuit board','Every opportunity from SAM.gov, NJSTART, Grants.gov, Public Purchase, IonWave and recompete forecasts, scored for CloudOneSoftware as prime.'], discover: ['Discover','Scan the three sources, or add one solicitation by link or pasted text.'], contract: ['Requirements','Every requirement of the selected contract, by area.'], submit: ['Submission','Claude fills the application and asks you for what only you know.'], profile: ['Capture profile','What Claude knows about the company when it scores and writes.'], ledger: ['Audit ledger','Hash-chained record of every scan, score, draft and submission.'] };
 
 let threshold = 85; try { threshold = +localStorage.getItem('cgsi-pwin') || 85; } catch (e) {}
 const S = { opps: {}, req: {}, drafts: {}, profile: null, ledger: [], runs: [], sel: null, view: 'board', tab: 'overview' };
@@ -24,6 +24,7 @@ async function load() {
   S.req = {}; d.requirements.forEach(r => S.req[r.opportunity_id] = r);
   S.drafts = {}; d.drafts.forEach(r => S.drafts[r.opportunity_id] = r);
   S.profile = d.profile; S.ledger = d.ledger; S.runs = d.runs;
+  Object.assign(S, { tasks: d.tasks || [], notes: d.notes || [], amendments: d.amendments || [], documents: d.documents || [], settings: d.settings || {}, keys: d.keys || [], role: d.role || 'viewer', email: d.email || '' });
   $('#whoEmail').textContent = d.email || '';
   render();
 }
@@ -40,7 +41,8 @@ const isMatch = o => o.scored_at && o.pwin >= threshold && !o.requires_subcontra
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
 
 function renderBoard() {
-  const all = Object.values(S.opps); const only = $('#onlyMatch').checked;
+  if (X().board?.()) return;
+  const all = X().filtered ? X().filtered(Object.values(S.opps)) : Object.values(S.opps); const only = $('#onlyMatch').checked;
   const show = all.filter(o => !only || isMatch(o) || ['write','ready','submitted','won'].includes(o.stage));
   $('#ctBoard').textContent = all.filter(isMatch).length || '';
   if (!all.length) { $('#board').innerHTML = '<div class="empty"><b>No opportunities yet.</b><br>Run a scan from Discover, or add a solicitation link.</div>'; return; }
@@ -58,6 +60,7 @@ function renderSources() {
   $('#srcCards').innerHTML = Object.entries(SRC).map(([n, s]) => {
     const r = S.runs.find(x => x.source === n);
     const st = r ? (r.status === 'failed' ? 'Last scan failed: ' + (r.note || '') : r.status === 'running' ? 'Scanning…' : `${r.found ?? 0} read, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'Not scanned yet';
+    if (n === 'Recompete') return `<div class="card" style="--cc:${s.c}"><h3>Recompetes</h3><p>${esc(s.desc)}</p><button class="ghost" data-go="recompetes">Open recompetes</button></div>`;
     if (n === 'Public Purchase' || n === 'IonWave') {
       const em = r ? (r.status === 'failed' ? 'Last email failed: ' + (r.note || '') : `Last email: ${r.found ?? 0} bids, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'No bid email received yet';
       return `<div class="card" style="--cc:${s.c}"><h3>${esc(n)}</h3><p>${esc(s.desc)}</p><div class="st">${esc(em)}</div><div class="st">Bid emails go to <b>${esc(inbound || 'the address in setup')}</b></div>${inbound ? `<button class="ghost copy" data-copytext="${esc(inbound)}">Copy address</button>` : ''}</div>`;
@@ -84,6 +87,7 @@ function renderContract() {
     else { const list = tabs[S.tab] || []; h += list.length ? list.map(x => `<div class="req"><div>${esc(x.text)}<small>${x.mandatory ? 'Mandatory · ' : ''}${esc(x.ref)}</small></div>${pillFor(x, S.tab)}</div>`).join('') : '<div class="empty">Nothing listed for this area.</div>'; }
   }
   $('#contract').innerHTML = h;
+  X().afterContract?.(o);
 }
 function renderSubmit() {
   const o = S.opps[S.sel]; if (!o) { $('#submit').innerHTML = pick(); return; }
@@ -102,6 +106,7 @@ function renderSubmit() {
   }
   h += `<div class="fld"><h4>Final step: you submit</h4><p style="margin:0 0 8px;color:var(--mute)">Open the portal, paste each field with its Copy button, attach the package, and press submit yourself. CloudGovSI never submits for you.</p><div class="bar"><a class="pill" style="background:var(--blue);text-decoration:none" href="${esc(portal)}" target="_blank" rel="noopener">Open the portal</a></div><div class="grid2"><input id="conf" placeholder="Portal confirmation number"><label class="chk"><input type="checkbox" id="iSub"> I pressed submit on the portal myself</label></div><button class="pri" id="markSub" style="margin-top:8px">Record as submitted</button></div>`;
   $('#submit').innerHTML = h;
+  X().afterSubmit?.(o);
 }
 function renderProfile() {
   const p = S.profile || {};
@@ -114,8 +119,9 @@ function render() {
   const v = S.view;
   $$('.view').forEach(e => e.hidden = e.id !== 'v-' + v);
   $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  $('#vt').textContent = TITLES[v][0]; $('#vs').textContent = TITLES[v][1];
+  const T = TITLES[v] || X().titles?.[v] || ['', '']; $('#vt').textContent = T[0]; $('#vs').textContent = T[1];
   renderBoard();
+  X().render?.(v);
   if (v === 'discover') renderSources();
   if (v === 'contract') renderContract();
   if (v === 'submit') renderSubmit();
@@ -133,6 +139,7 @@ function closeMenu() { $$('.menu').forEach(m => m.remove()); }
 
 $('#rail').addEventListener('click', e => { const b = e.target.closest('.nav'); if (b) go(b.dataset.v); });
 document.addEventListener('click', async e => {
+  if (await X().click?.(e)) return;
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const st = e.target.closest('.stg'); if (st) { e.stopPropagation(); openMenu(st); return; }
   const m = e.target.closest('.menu button'); if (m) { closeMenu(); try { await api('opps/' + encodeURIComponent(m.dataset.id), 'PATCH', { stage: m.dataset.s }); await load(); } catch (err) { note(err.message); } return; }
@@ -176,6 +183,8 @@ $('#signin').addEventListener('submit', async e => {
   $('#gateMsg').textContent = error ? error.message : 'Check ' + email + ' for the sign-in link.';
 });
 
+function X() { return window.CGSX || {}; }
+window.CGS = { S, $, $$, esc, api, load, busy, go, render, note, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
 (async () => {
   const cfg = await fetch('/api/config').then(r => r.json());
   sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); inbound = cfg.inbound || '';

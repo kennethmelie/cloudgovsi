@@ -107,3 +107,49 @@ td.cell .pill{width:100%;border-radius:0}
 .gate form{width:min(420px,100%);display:grid;gap:12px;border:1px solid var(--line);border-radius:12px;padding:28px}
 .gate h1{margin:0;font-size:34px;letter-spacing:-.02em}
 .copy{font-size:12px;padding:4px 10px;min-height:28px}
+.muted{color:var(--mute);font-size:14px}
+.sec{margin:26px 0 10px;font-size:20px;letter-spacing:-.01em}
+.panel{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.panel h4{margin:0 0 8px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.panel h4 small{font-weight:500;color:var(--mute)}
+.panel ul{margin:4px 0 8px;padding-left:18px}
+.panel table td,.panel table th{height:auto;padding:6px 8px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;color:#fff;font-size:12px;font-weight:600;border-radius:4px;padding:2px 7px;margin-right:4px;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border-radius:0;background:transparent;min-height:34px}
+.seg button.on{background:var(--blue);color:#fff;font-weight:600}
+#boardTools select,#boardTools input{width:auto;min-width:150px}
+.kanban{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:12px;overflow-x:auto;padding-bottom:10px}
+.kcol{background:var(--panel);border-radius:10px;padding:0 0 10px;min-height:200px}
+.kcol h4{margin:0 0 8px;color:#fff;font-size:14px;padding:9px 12px;border-radius:10px 10px 0 0;display:flex;justify-content:space-between}
+.kcard{background:var(--bg);border:1px solid var(--line);border-radius:8px;margin:0 8px 8px;padding:10px;cursor:grab;display:grid;gap:4px}
+.kcard b{font-size:14px;line-height:1.3}
+.kcard small{color:var(--mute);font-size:12px}
+.kfoot{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.kp{font-weight:800;margin-right:4px;font-variant-numeric:tabular-nums}
+.kempty{margin:0 8px;border:2px dashed var(--line);border-radius:8px;padding:16px;text-align:center;color:var(--mute);font-size:13px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(110px,1fr));gap:4px;min-width:780px}
+.chead{font-size:13px;color:var(--mute);font-weight:600;padding:4px}
+.cday{min-height:96px;border:1px solid var(--line);border-radius:6px;padding:4px;display:flex;flex-direction:column;gap:3px}
+.cday>span{font-size:12px;color:var(--mute)}
+.cday.today{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.cday.off{border:0}
+.cev{font-size:12px;text-align:left;padding:3px 6px;min-height:0;border-radius:4px;color:#fff;background:var(--sky);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cev.due{background:var(--red)}.cev.milestone{background:var(--purple)}.cev.task{background:var(--orange)}
+.task{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.task.done span{text-decoration:line-through;color:var(--mute)}
+.task small{color:var(--mute);font-size:13px;white-space:nowrap}
+.task small.late{color:var(--red);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 12px}
+.kpis div{background:var(--panel);border-radius:8px;padding:10px 12px}
+.kpis small{display:block;color:var(--mute);font-size:13px}
+.kpis b{font-size:18px;font-variant-numeric:tabular-nums}
+.kpis.big b{font-size:28px}
+.hbar{display:grid;grid-template-columns:120px minmax(0,1fr) 40px;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.hbar i{display:block;height:14px;border-radius:4px;min-width:2px}
+.hbar b{text-align:right;font-variant-numeric:tabular-nums}
+.brief{font-size:15px;line-height:1.6}
+.mail{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+details summary{cursor:pointer;color:var(--blue);margin:6px 0}
+@media(max-width:600px){.task{grid-template-columns:1fr auto}.task small{grid-column:1}.hbar{grid-template-columns:90px minmax(0,1fr) 32px}}

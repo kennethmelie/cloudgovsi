@@ -1,35 +1,63 @@
 import { requireUser } from './auth';
 import { Db, enc } from './db';
 import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } from './pipeline';
+import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteList, riskReview, trackRecompete } from './agents';
+import { daily } from './daily';
+import { deleteDoc, downloadDoc, uploadDoc } from './docs';
+import { docx, xlsx } from './export';
+import { createKey, workspaceForKey } from './keys';
+import { mcp } from './mcp';
+import { notify, settingsOf } from './notify';
 import { checkSender, emailSnapshot } from './sources/email';
-import { Env, HttpError, Opportunity, Source, SOURCES } from './types';
+import { Env, HttpError, Opportunity, SCANNED, Source, SOURCES } from './types';
 
 const STAGES = ['new', 'qualify', 'write', 'ready', 'submitted', 'nobid', 'won', 'lost'];
+const file = (bytes: Uint8Array | string, name: string, type: string) => new Response(bytes, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name.replace(/[^\w .-]/g, '_')}"`, 'cache-control': 'no-store' } });
+const safeName = (s: string) => String(s || 'response').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'response';
+const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at,value_estimate,owner_email,go_decision,go_score,go_detail,brief,capture_plan,market,contacts,outcome_reason,award_amount,awardee,amended_at,updated_at,stale';
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === '/api/config') return json({ supabaseUrl: env.SUPABASE_URL, supabaseKey: env.SUPABASE_PUBLISHABLE_KEY, inbound: env.INBOUND_ADDRESS || '' });
 
+  // Read-only REST for API keys (integrations, Zapier, n8n): /api/v1/opportunities
+  if (url.pathname.startsWith('/api/v1/')) {
+    const k = await workspaceForKey(env, req);
+    if (!k) throw new HttpError(401, 'Send a CloudGovSI API key as a Bearer token.');
+    if (req.method !== 'GET' || url.pathname !== '/api/v1/opportunities') throw new HttpError(404, 'No such endpoint.');
+    const min = Number(url.searchParams.get('min_pwin') ?? 0) || 0;
+    return json(await k.db.select('opportunities', `select=${OPP_COLS}&workspace_id=eq.${k.ws}&pwin=gte.${min}&order=pwin.desc.nullslast&limit=500`));
+  }
+
   const me = await requireUser(req, env);
   const db = new Db(env, me);
   const ws = await db.workspaceFor(me.userId);
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
-  const body: any = req.method === 'GET' ? {} : await req.json().catch(() => ({}));
+  if (req.method === 'POST' && parts[0] === 'docs') return json(await uploadDoc(env, db, ws, me.email, await req.formData()));
+  const body: any = req.method === 'GET' || req.method === 'DELETE' ? {} : await req.json().catch(() => ({}));
   const id = parts[1] ? decodeURIComponent(parts[1]) : '';
   const f = `workspace_id=eq.${ws}`;
 
   switch (`${req.method} ${parts[0]}`) {
     case 'GET state': {
-      const [w, profile, opportunities, requirements, drafts, ledger, runs] = await Promise.all([
+      const [w, profile, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings, keys, members] = await Promise.all([
         db.select('workspaces', `select=id,name&id=eq.${ws}`),
         db.select('capture_profiles', `select=data&${f}`),
-        db.select('opportunities', `select=id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at&${f}&order=pwin.desc.nullslast&limit=1000`),
+        db.select('opportunities', `select=${OPP_COLS}&${f}&order=pwin.desc.nullslast&limit=1000`),
         db.select('requirements', `select=opportunity_id,overview,tabs,extracted_at&${f}`),
-        db.select('drafts', `select=opportunity_id,fields,answers,drafted_at,packaged_at&${f}`),
+        db.select('drafts', `select=opportunity_id,fields,answers,drafted_at,packaged_at,review&${f}`),
         db.select('audit_ledger', `select=id,at,action,detail,hash&${f}&order=id.desc&limit=200`),
-        db.select('scan_runs', `select=source,started_at,finished_at,found,new_count,status,note&${f}&order=id.desc&limit=15`),
+        db.select('scan_runs', `select=source,started_at,finished_at,found,new_count,status,note&${f}&order=id.desc&limit=30`),
+        db.select('tasks', `select=id,opportunity_id,title,due,owner_email,done,kind&${f}&order=due.asc.nullslast&limit=1000`),
+        db.select('notes', `select=id,opportunity_id,author_email,body,created_at&${f}&order=id.desc&limit=500`),
+        db.select('amendments', `select=id,opportunity_id,detected_at,summary,impact&${f}&order=id.desc&limit=200`),
+        db.select('documents', `select=id,kind,name,size_bytes,created_at,uploaded_by&${f}&order=created_at.desc`),
+        db.select('workspace_settings', `select=alert_email,digest_enabled,reminder_days,stale_days,slack_webhook,teams_webhook,webhook_url&${f}`),
+        db.select('api_keys', `select=id,name,prefix,created_at,last_used_at,revoked_at&${f}&order=created_at.desc`).catch(() => []),
+        db.select('workspace_members', `select=user_id,role&${f}`),
       ]);
-      return json({ workspace: w[0], profile: profile[0]?.data || null, opportunities, requirements, drafts, ledger, runs, email: me.email });
+      const role = members.find((m: any) => m.user_id === me.userId)?.role || 'viewer';
+      return json({ workspace: w[0], profile: profile[0]?.data || null, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings: settings[0] || {}, keys, role, email: me.email });
     }
     case 'PUT profile': {
       const data = body && typeof body === 'object' ? body : {};
@@ -38,7 +66,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       return json({ ok: true });
     }
     case 'POST scan': {
-      const sources = (Array.isArray(body.sources) ? body.sources : SOURCES).filter((s: string) => SOURCES.includes(s as Source));
+      const sources = (Array.isArray(body.sources) ? body.sources : SCANNED).filter((s: string) => SOURCES.includes(s as Source));
       const naics = (Array.isArray(body.naics) ? body.naics : []).map(String).filter((n: string) => /^\d{6}$/.test(n));
       return json({ report: await scan(env, db, ws, sources, naics, String(body.keywords || '').slice(0, 100)) });
     }
@@ -54,13 +82,115 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       return json({ scored: opps.length });
     }
     case 'PATCH opps': {
-      if (!STAGES.includes(body.stage)) throw new HttpError(400, 'Unknown status.');
-      // Human approval gate: "submitted" is recorded only after the person attests they pressed submit on the portal.
-      if (body.stage === 'submitted' && body.attest !== true) throw new HttpError(400, 'Confirm you submitted it on the portal yourself.');
-      const patch: any = { stage: body.stage };
-      if (body.stage === 'submitted') { patch.submitted_at = new Date().toISOString(); patch.confirmation = String(body.confirmation || '').slice(0, 120); }
+      const patch: any = { stale: false };
+      if (body.stage !== undefined) {
+        if (!STAGES.includes(body.stage)) throw new HttpError(400, 'Unknown status.');
+        // Human approval gate: "submitted" is recorded only after the person attests they pressed submit on the portal.
+        if (body.stage === 'submitted' && body.attest !== true) throw new HttpError(400, 'Confirm you submitted it on the portal yourself.');
+        patch.stage = body.stage;
+        if (body.stage === 'submitted') { patch.submitted_at = new Date().toISOString(); patch.confirmation = String(body.confirmation || '').slice(0, 120); }
+      }
+      if (typeof body.owner_email === 'string') patch.owner_email = body.owner_email.slice(0, 200) || null;
+      if (typeof body.value_estimate === 'string') patch.value_estimate = body.value_estimate.slice(0, 100) || null;
+      if (typeof body.outcome_reason === 'string') patch.outcome_reason = body.outcome_reason.slice(0, 1000) || null;
+      if (typeof body.awardee === 'string') patch.awardee = body.awardee.slice(0, 200) || null;
+      if (body.award_amount !== undefined) patch.award_amount = Number(body.award_amount) || null;
+      if (body.due !== undefined) patch.due = /^\d{4}-\d{2}-\d{2}$/.test(body.due) ? body.due : null;
       await db.update('opportunities', `${f}&id=eq.${enc(id)}`, patch);
-      await db.audit(ws, body.stage === 'submitted' ? 'submitted' : 'stage', `${id} → ${body.stage}${patch.confirmation ? ' conf ' + patch.confirmation : ''} (${me.email})`);
+      const what = patch.stage ? `${id} → ${patch.stage}${patch.confirmation ? ' conf ' + patch.confirmation : ''}` : `${id} updated (${Object.keys(patch).filter(k => k !== 'stale').join(', ')})`;
+      await db.audit(ws, patch.stage === 'submitted' ? 'submitted' : patch.stage ? 'stage' : 'update', `${what} (${me.email})`);
+      if (patch.stage && ['won', 'lost', 'submitted'].includes(patch.stage)) {
+        const [o] = await db.select('opportunities', `select=title&${f}&id=eq.${enc(id)}`);
+        notify(env, await settingsOf(db, ws), 'pursuit_' + patch.stage, `CloudGovSI: ${o?.title || id} marked ${patch.stage}`, [`By ${me.email}`, patch.outcome_reason ? 'Reason: ' + patch.outcome_reason : ''].filter(Boolean)).catch(() => {});
+      }
+      return json({ ok: true });
+    }
+    case 'POST gonogo': return json(await goNoGo(env, db, ws, id));
+    case 'POST plan': return json(await capturePlan(env, db, ws, id, me.email));
+    case 'POST brief': { await briefing(env, db, ws, id); return json({ ok: true }); }
+    case 'POST review': return json(await riskReview(env, db, ws, id));
+    case 'POST market': return json(await marketIntel(env, db, ws, id));
+    case 'POST outreach': return json(await outreachDraft(env, db, ws, id, String(body.purpose || '').slice(0, 300)));
+    case 'GET recompetes': return json(await recompeteList(db, ws));
+    case 'POST recompetes': return json({ id: await trackRecompete(env, db, ws, body || {}) });
+    case 'POST tasks': {
+      const title = String(body.title || '').trim().slice(0, 300);
+      if (!title) throw new HttpError(400, 'Give the task a title.');
+      const [t] = await db.insert('tasks', { workspace_id: ws, opportunity_id: body.opportunity_id || null, title, due: /^\d{4}-\d{2}-\d{2}$/.test(body.due || '') ? body.due : null, owner_email: String(body.owner_email || me.email).slice(0, 200), kind: 'task' });
+      return json(t);
+    }
+    case 'PATCH tasks': {
+      const p: any = {};
+      if (typeof body.done === 'boolean') p.done = body.done;
+      if (typeof body.title === 'string') p.title = body.title.slice(0, 300);
+      if (body.due !== undefined) p.due = /^\d{4}-\d{2}-\d{2}$/.test(body.due || '') ? body.due : null;
+      if (typeof body.owner_email === 'string') p.owner_email = body.owner_email.slice(0, 200);
+      await db.update('tasks', `${f}&id=eq.${Number(id)}`, p);
+      return json({ ok: true });
+    }
+    case 'DELETE tasks': { await db.call(`/tasks?${f}&id=eq.${Number(id)}`, { method: 'DELETE' }); return json({ ok: true }); }
+    case 'POST notes': {
+      const text = String(body.body || '').trim().slice(0, 4000);
+      if (!text) throw new HttpError(400, 'Write a note first.');
+      await db.insert('notes', { workspace_id: ws, opportunity_id: id, author_email: me.email, body: text });
+      await db.update('opportunities', `${f}&id=eq.${enc(id)}`, { stale: false });
+      return json({ ok: true });
+    }
+    case 'GET docs': return downloadDoc(env, db, ws, id);
+    case 'DELETE docs': { await deleteDoc(env, db, ws, id); return json({ ok: true }); }
+    case 'GET export': {
+      const [o] = await db.select<Opportunity>('opportunities', `select=*&${f}&id=eq.${enc(id)}`);
+      if (!o) throw new HttpError(404, 'Opportunity not found.');
+      const [rq] = await db.select('requirements', `select=overview,tabs&${f}&opportunity_id=eq.${enc(id)}`);
+      const [d] = await db.select('drafts', `select=fields&${f}&opportunity_id=eq.${enc(id)}`);
+      const kind = url.searchParams.get('format');
+      if (kind === 'xlsx') {
+        const rows: (string | number)[][] = [['Area', 'Requirement', 'Mandatory', 'Reference', 'Status', 'Response section']];
+        const secFor = (t: string) => (d?.fields || []).find((x: any) => t && x.value && x.label && t.toLowerCase().includes(String(x.label).toLowerCase().slice(0, 20)))?.label || '';
+        for (const [k, v] of Object.entries<any[]>(rq?.tabs || {})) for (const x of v) rows.push([k, x.text, x.mandatory ? 'Yes' : 'No', x.ref, ({ met: 'Met', gap: 'Gap', open: 'Confirm' } as any)[x.status] || x.status, secFor(x.text)]);
+        await db.audit(ws, 'export', `${id} compliance matrix .xlsx`);
+        return file(xlsx('Compliance matrix', rows), safeName(o.number || o.title) + '-compliance-matrix.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      }
+      if (kind === 'brief') {
+        await db.audit(ws, 'export', `${id} briefing .docx`);
+        return file(docx(`Briefing: ${o.title}`, String(o.brief || 'No briefing yet.').split(/\n{2,}/).map(t => t.startsWith('#') ? { h: 2 as const, text: t.replace(/^#+\s*/, '') } : { text: t.replace(/\*\*/g, '') })), safeName(o.number || o.title) + '-briefing.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      }
+      const fields: any[] = d?.fields || [];
+      if (!fields.length) throw new HttpError(409, 'Have Claude fill the application first.');
+      const blocks: { h?: 1 | 2 | 3; text: string }[] = [{ text: `${o.number || ''} · ${o.agency || ''} · Due ${o.due || ''}` }, { text: `Submitted by ${(await db.select('capture_profiles', `select=data&${f}`))[0]?.data?.legalName || 'CloudOneSoftware LLC'} as prime contractor.` }];
+      for (const s of [...new Set(fields.map(x => x.section))]) { blocks.push({ h: 2, text: s }); for (const x of fields.filter(y => y.section === s)) { blocks.push({ h: 3, text: x.label }, { text: x.value }); } }
+      await db.audit(ws, 'export', `${id} response .docx`);
+      return file(docx(o.title, blocks), safeName(o.number || o.title) + '-response.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    }
+    case 'GET ledger.csv': {
+      const rows = await db.select('audit_ledger', `select=id,at,actor,action,detail,prev_hash,hash&${f}&order=id.asc&limit=10000`);
+      const q = (v: unknown) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const csv = ['id,at,actor,action,detail,prev_hash,hash', ...rows.map((r: any) => [r.id, r.at, r.actor, r.action, r.detail, r.prev_hash, r.hash].map(q).join(','))].join('\r\n');
+      return file(csv, 'cloudgovsi-audit-ledger.csv', 'text/csv; charset=utf-8');
+    }
+    case 'PUT settings': {
+      const hook = (u: any) => (typeof u === 'string' && /^https:\/\//.test(u) ? u.slice(0, 500) : null);
+      const p = {
+        workspace_id: ws,
+        alert_email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.alert_email || '') ? body.alert_email : null,
+        digest_enabled: body.digest_enabled !== false,
+        reminder_days: (Array.isArray(body.reminder_days) ? body.reminder_days : [7, 3, 1]).map(Number).filter((n: number) => n > 0 && n < 61).slice(0, 5),
+        stale_days: Math.min(90, Math.max(3, Number(body.stale_days) || 14)),
+        slack_webhook: hook(body.slack_webhook), teams_webhook: hook(body.teams_webhook), webhook_url: hook(body.webhook_url),
+        updated_at: new Date().toISOString(),
+      };
+      await db.upsert('workspace_settings', p, 'workspace_id');
+      await db.audit(ws, 'settings', `alerts and integrations updated by ${me.email}`);
+      return json({ ok: true });
+    }
+    case 'POST testalert': {
+      await notify(env, await settingsOf(db, ws), 'test', 'CloudGovSI test alert', ['If you can read this, alerts reach this channel.', `Sent by ${me.email}`]);
+      return json({ ok: true });
+    }
+    case 'POST keys': return json({ key: await createKey(db, ws, String(body.name || 'API key'), me.email) });
+    case 'DELETE keys': {
+      await db.update('api_keys', `${f}&id=eq.${enc(id)}`, { revoked_at: new Date().toISOString() });
+      await db.audit(ws, 'api-key', `revoked ${id} by ${me.email}`);
       return json({ ok: true });
     }
     case 'POST requirements': { await extractRequirements(env, db, ws, id); return json({ ok: true }); }
@@ -92,6 +222,13 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/mcp') {
+      try {
+        const k = await workspaceForKey(env, req);
+        if (!k) return json({ error: 'Send a CloudGovSI API key as a Bearer token.' }, 401);
+        return await mcp(req, env, k);
+      } catch (e: any) { return json({ error: e?.message || 'Server error' }, e instanceof HttpError ? e.status : 500); }
+    }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       return await api(req, env, url);
@@ -117,14 +254,8 @@ export default {
     catch (e) { console.error('email ingest', e); }
   },
 
-  /** Daily scan of SAM.gov and NJSTART for the CloudOneSoftware workspace. */
+  /** Morning run: scans, amendment watch, stale and lapsed pursuits, reminders and the digest. */
   async scheduled(_ev: ScheduledEvent, env: Env, ctx: ExecutionContext) {
-    const db = new Db(env, 'service');
-    const ws = env.DEFAULT_WORKSPACE_ID;
-    ctx.waitUntil((async () => {
-      const [p] = await db.select('capture_profiles', `select=data&workspace_id=eq.${ws}`);
-      const naics: string[] = Array.isArray(p?.data?.naics) ? p.data.naics : [];
-      await scan(env, db, ws, ['SAM.gov', 'NJSTART'], naics, '');
-    })());
+    ctx.waitUntil(daily(env, new Db(env, 'service'), env.DEFAULT_WORKSPACE_ID).catch(e => console.error('daily', e)));
   },
 };

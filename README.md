@@ -8,6 +8,25 @@ Government contract capture for CloudOneSoftware LLC. Formerly GovNexus. No AWS.
 - **Fills** the application with Claude from the capture profile, and asks for anything only the company knows.
 - **Never submits.** You submit on the portal yourself and record the confirmation number.
 
+## Features
+
+Built to close the gaps with CLEATUS (cleat.ai), using public data and Claude, with no paid data feeds and no logins:
+
+| Area | What CloudGovSI does |
+|---|---|
+| Sources | SAM.gov, NJSTART and Grants.gov scanned each morning; Public Purchase and IonWave (e.g. KU eBids) bid emails as they arrive; recompete forecasts from USAspending |
+| Qualification | Prime-only pWin with a 70–100% bar; weighted go / no-go agent with conditions to bid |
+| Market intel | Comparable past awards, likely incumbent, competitors and price benchmarks from USAspending.gov |
+| Capture | Kanban and table boards, owner and value per pursuit, capture plan (win themes, discriminators, ghosting, risks), milestones counted back from the due date, tasks, notes, calendar |
+| Proposals | Requirement tabs and compliance matrix; Claude fills the application from the profile and the document hub; Sources Sought / RFI response mode; red-team risk review; Word response and Excel compliance matrix exports; executive briefing |
+| Watching | Amendment watch on tracked pursuits, stale-pursuit flags, past-due pursuits moved to No bid, deadline reminders, morning digest |
+| Contacts | Contracting officer and contract specialist pulled from the solicitation; Claude drafts a compliant questions email that you review and send yourself |
+| Outcomes | Win/loss records with reason, awardee and amount; reports on pipeline, sources, decisions and win rate |
+| Integrations | Alert email, Slack, Teams and a generic webhook; REST endpoint and an MCP server (Claude, ChatGPT) with workspace API keys |
+| Governance | Row-level security on every table, RS256 tokens, hash-chained audit ledger with CSV export, nothing submitted or sent without a person |
+
+Not covered (they need licensed data or account logins): 1.4M-contractor teaming search, 50,000 SLED portals, contracting officer org charts, DLA DIBBS, GSA eBuy / PIEE task orders, Canada, HubSpot and Salesforce sync, GovCloud hosting.
+
 ## Stack
 
 | Layer | Service |
@@ -15,6 +34,8 @@ Government contract capture for CloudOneSoftware LLC. Formerly GovNexus. No AWS.
 | Web app and API | Cloudflare Worker `cloudgovsi` with static assets |
 | Reading SAM.gov, NJSTART, Public Purchase and solicitation pages | Cloudflare Browser Rendering, public pages only |
 | Daily scan | Cloudflare Cron Trigger, 6:17 AM Eastern |
+| Document hub files | Cloudflare R2 bucket `cloudgovsi-docs` |
+| Alerts | Cloudflare Email Routing send binding, from `alerts@in.cloudonesoftware.com` |
 | Public Purchase and IonWave bid emails | Cloudflare Email Routing to the Worker, `bids@in.cloudonesoftware.com` |
 | Database, sign-in | Supabase project `dnaevwrtftxgdgnhiyqf` (US East) |
 | AI | Claude API |

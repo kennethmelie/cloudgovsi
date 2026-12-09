@@ -1,0 +1,74 @@
+import { checkAmendment } from './agents';
+import { Db } from './db';
+import { notify, settingsOf } from './notify';
+import { scan } from './pipeline';
+import { pageText } from './sources/browser';
+import { samDescription } from './sources/sam';
+import { Env, Opportunity } from './types';
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const ACTIVE = '(new,qualify,write,ready)';
+const TRACKED = '(qualify,write,ready)';
+
+/**
+ * The morning run: scan the scanned sources, watch tracked pursuits for
+ * amendments, flag stale ones, send deadline reminders and one digest.
+ */
+export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
+  const s = await settingsOf(db, ws);
+  const started = new Date().toISOString();
+  const [p] = await db.select('capture_profiles', `select=data&workspace_id=eq.${ws}`);
+  const naics: string[] = Array.isArray(p?.data?.naics) ? p.data.naics : [];
+  const report = await scan(env, db, ws, ['SAM.gov', 'NJSTART', 'Grants.gov'], naics, '');
+
+  // Amendment watch on pursuits we are actively working.
+  const tracked = await db.select<Opportunity>('opportunities', `select=*&workspace_id=eq.${ws}&stage=in.${TRACKED}&url=not.is.null&limit=40`);
+  const amended: string[] = [];
+  for (const o of tracked) {
+    try {
+      let current = '';
+      if (o.source === 'SAM.gov' && /^https:\/\/api\.sam\.gov\//.test(String(o.detail || ''))) current = await samDescription(env, String(o.detail));
+      if (!current && o.url && !/publicpurchase\.com|ionwave\.net/.test(o.url)) current = await pageText(env, o.url);
+      if (!current) continue;
+      const r = await checkAmendment(env, db, ws, o, current);
+      if (r) amended.push(`${o.title}: ${r.summary}${r.impact ? ' Action: ' + r.impact : ''}`);
+    } catch (e) { console.error('amendment watch', o.id, e); }
+  }
+
+  // Stale pursuits: active but untouched for N days.
+  const staleBefore = new Date(Date.now() - (s.stale_days || 14) * 864e5).toISOString();
+  const stale = await db.select<Opportunity>('opportunities', `select=id,title,stage&workspace_id=eq.${ws}&stage=in.${TRACKED}&updated_at=lt.${staleBefore}`);
+  if (stale.length) await db.update('opportunities', `workspace_id=eq.${ws}&id=in.(${stale.map(o => `"${o.id}"`).map(encodeURIComponent).join(',')})`, { stale: true });
+
+  // Past-due pursuits never submitted move to No bid.
+  const today = ymd(new Date());
+  const lapsed = await db.select<Opportunity>('opportunities', `select=id,title&workspace_id=eq.${ws}&stage=in.${ACTIVE}&due=lt.${today}`);
+  if (lapsed.length) {
+    await db.update('opportunities', `workspace_id=eq.${ws}&id=in.(${lapsed.map(o => encodeURIComponent(`"${o.id}"`)).join(',')})`, { stage: 'nobid', outcome_reason: 'Deadline passed without submission' });
+    await db.audit(ws, 'lapsed', `${lapsed.length} past-due pursuits moved to No bid`);
+  }
+
+  // Deadline reminders for pursuits and open tasks.
+  const days = (s.reminder_days?.length ? s.reminder_days : [7, 3, 1]).map(n => ymd(new Date(Date.now() + n * 864e5)));
+  const dueSoon = await db.select<Opportunity>('opportunities', `select=id,title,due,stage&workspace_id=eq.${ws}&stage=in.${TRACKED}&due=in.(${days.join(',')})`);
+  const tasksSoon = await db.select('tasks', `select=title,due,opportunity_id,owner_email&workspace_id=eq.${ws}&done=is.false&due=in.(${[today, ...days].join(',')})`);
+
+  // New matches since yesterday's run.
+  const since = new Date(Date.now() - 26 * 3600e3).toISOString();
+  const fresh = await db.select<Opportunity>('opportunities', `select=id,title,agency,due,pwin,source,url&workspace_id=eq.${ws}&scored_at=gte.${since}&pwin=gte.${threshold}&requires_subcontracting=is.false&order=pwin.desc&limit=25`);
+
+  const lines: string[] = [];
+  if (fresh.length) lines.push(`New matches at or above ${threshold}% as prime:`, ...fresh.map(o => `- ${o.pwin}% ${o.title} (${o.agency || o.source}, due ${o.due || 'n/a'}) ${o.url || ''}`), '');
+  if (dueSoon.length) lines.push('Deadlines coming up:', ...dueSoon.map(o => `- ${o.due}: ${o.title}`), '');
+  if (tasksSoon.length) lines.push('Tasks due:', ...tasksSoon.map((t: any) => `- ${t.due}: ${t.title}${t.owner_email ? ' (' + t.owner_email + ')' : ''}`), '');
+  if (amended.length) lines.push('Amendments detected:', ...amended.map(a => '- ' + a), '');
+  if (stale.length) lines.push(`Stale pursuits (no change in ${s.stale_days || 14} days):`, ...stale.map(o => `- ${o.title} (${o.stage})`), '');
+  if (lapsed.length) lines.push('Moved to No bid after the deadline passed:', ...lapsed.map(o => '- ' + o.title), '');
+  lines.push('Scans: ' + Object.entries(report).map(([k, v]) => `${k} ${v}`).join('; '));
+
+  const worthSending = fresh.length || dueSoon.length || tasksSoon.length || amended.length || stale.length || lapsed.length;
+  if (s.digest_enabled !== false && worthSending) {
+    await notify(env, s, 'daily_digest', `CloudGovSI: ${fresh.length} new match${fresh.length === 1 ? '' : 'es'}, ${dueSoon.length} deadline${dueSoon.length === 1 ? '' : 's'} soon`, lines, { fresh, dueSoon, amended, stale: stale.map(o => o.id) });
+  }
+  await db.audit(ws, 'daily', `started ${started}: ${fresh.length} new, ${amended.length} amended, ${stale.length} stale, ${lapsed.length} lapsed`);
+}

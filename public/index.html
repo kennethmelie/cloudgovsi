@@ -28,7 +28,12 @@
     <button class="nav" data-v="discover"><b style="background:var(--green)"></b>Discover</button>
     <button class="nav" data-v="contract"><b style="background:var(--orange)"></b>Requirements</button>
     <button class="nav" data-v="submit"><b style="background:var(--purple)"></b>Submission</button>
+    <button class="nav" data-v="calendar"><b style="background:#ff7575"></b>Calendar &amp; tasks<span class="ct" id="ctTasks"></span></button>
+    <button class="nav" data-v="recompetes"><b style="background:#784bd1"></b>Recompetes</button>
+    <button class="nav" data-v="reports"><b style="background:#037f4c"></b>Reports</button>
+    <button class="nav" data-v="docs"><b style="background:#ffcb00"></b>Document hub</button>
     <button class="nav" data-v="profile"><b style="background:var(--sky)"></b>Capture profile</button>
+    <button class="nav" data-v="settings"><b style="background:#333"></b>Alerts &amp; integrations</button>
     <button class="nav" data-v="ledger"><b style="background:var(--grey)"></b>Audit ledger</button>
     <div class="who"><span id="whoEmail"></span><br><button class="ghost copy" id="signout" style="margin-top:6px">Sign out</button></div>
   </nav>
@@ -45,6 +50,7 @@
 
     <section class="view" id="v-board">
       <div id="note" class="banner" hidden></div>
+      <div class="bar" id="boardTools"></div>
       <div class="bar">
         <label class="chk"><input type="checkbox" id="onlyMatch" checked> Show only matches at or above the bar</label>
         <span class="grow"></span>
@@ -60,8 +66,8 @@
         <div>
           <div class="field"><label>NAICS codes for SAM.gov</label><div id="naicsBox" class="bar"></div></div>
           <div class="field"><label for="kw">Keywords for SAM.gov titles (optional)</label><input id="kw" placeholder="cloud"></div>
-          <div class="bar"><button class="pri" id="scanAll">Scan SAM.gov and NJSTART</button></div>
-          <div class="log" id="scanLog">SAM.gov and NJSTART are scanned every morning at 6:17 AM Eastern. Public Purchase and IonWave bids land whenever their emails arrive.</div>
+          <div class="bar"><button class="pri" id="scanAll">Scan SAM.gov, NJSTART and Grants.gov</button></div>
+          <div class="log" id="scanLog">SAM.gov, NJSTART and Grants.gov are scanned every morning at 6:17 AM Eastern, with amendment checks, reminders and a digest. Public Purchase and IonWave bids land whenever their emails arrive.</div>
         </div>
         <div>
           <div class="field"><label for="addUrl">Add one solicitation by link</label><input id="addUrl" placeholder="https://sam.gov/opp/…/view"></div>
@@ -75,13 +81,19 @@
     <section class="view" id="v-contract" hidden><div id="contract"></div></section>
     <section class="view" id="v-submit" hidden><div id="submit"></div></section>
     <section class="view" id="v-profile" hidden><div id="profile"></div></section>
+    <section class="view" id="v-calendar" hidden><div id="calendar"></div></section>
+    <section class="view" id="v-recompetes" hidden><div id="recompetes"></div></section>
+    <section class="view" id="v-reports" hidden><div id="reports"></div></section>
+    <section class="view" id="v-docs" hidden><div id="docs"></div></section>
+    <section class="view" id="v-settings" hidden><div id="settings"></div></section>
     <section class="view" id="v-ledger" hidden>
-      <div class="bar"><span class="grow" id="ledState"></span><button class="ghost" id="verify">Verify chain</button></div>
+      <div class="bar"><span class="grow" id="ledState"></span><button class="ghost" id="ledCsv">Export CSV</button><button class="ghost" id="verify">Verify chain</button></div>
       <div id="ledger"></div>
     </section>
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/app.js"></script>
+<script src="/app-plus.js"></script>
 </body>
 </html>

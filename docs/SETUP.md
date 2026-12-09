@@ -61,7 +61,21 @@ CloudGovSI gets its own address, `bids@in.cloudonesoftware.com`, on a subdomain,
 
 CloudGovSI accepts mail only from Public Purchase, IonWave, or `kmelie@cloudonesoftware.com` and `kennethmelie@gmail.com`, only when it passes SPF or DKIM, and only when it is a Public Purchase or IonWave notice. Everything else is rejected. It never replies.
 
-## 7. Sign in
+## 7. Turn on alerts
+
+The morning digest and deadline reminders are emailed from `alerts@in.cloudonesoftware.com`. Cloudflare only delivers them to addresses you have verified.
+
+1. Open https://dash.cloudflare.com/?to=/:account/:zone/email/routing/routes and pick **cloudonesoftware.com**.
+2. Under **Destination addresses**, click **Add destination address**, enter `kmelie@cloudonesoftware.com`, and click the link in the email Cloudflare sends.
+3. In CloudGovSI, open **Alerts & integrations**, check the alert email, add Slack or Teams webhooks if you want them, and click **Send a test alert**.
+
+## 8. Connect Claude through MCP (optional)
+
+1. In CloudGovSI, open **Alerts & integrations**, type a key name such as `Claude desktop`, and click **Create API key**. Copy the key; it is shown once.
+2. In Claude, open https://claude.ai/settings/connectors and click **Add custom connector**.
+3. Name: `CloudGovSI`. URL: your CloudGovSI address followed by `/mcp`. Add the header `Authorization` with the value `Bearer ` followed by the key.
+
+## 9. Sign in
 
 1. Open your CloudGovSI address.
 2. Enter `kmelie@cloudonesoftware.com` or `kennethmelie@gmail.com`. Both are invited as owners.

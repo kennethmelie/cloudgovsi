@@ -1,0 +1,39 @@
+import { HttpError, Listing } from '../types';
+
+/** "MM/DD/YYYY" → "YYYY-MM-DD" */
+const iso = (d?: string) => {
+  const m = String(d || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[1]}-${m[2]}` : '';
+};
+
+/**
+ * Grants.gov search2 — public, no key. Searches forecasted and posted
+ * opportunities for each keyword; for-profit eligibility is judged by the scorer.
+ */
+export async function searchGrants(keywords: string[]): Promise<Listing[]> {
+  const out: Listing[] = [];
+  const seen = new Set<string>();
+  for (const keyword of keywords.length ? keywords : ['software']) {
+    const r = await fetch('https://api.grants.gov/v1/api/search2', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ rows: 100, keyword, oppStatuses: 'forecasted|posted' }),
+    });
+    if (!r.ok) throw new HttpError(502, 'Grants.gov: ' + (await r.text()).slice(0, 200));
+    const data: any = await r.json();
+    for (const h of data?.data?.oppHits || []) {
+      if (!h?.id || seen.has(String(h.id))) continue;
+      seen.add(String(h.id));
+      out.push({
+        title: String(h.title || ''),
+        number: String(h.number || h.id),
+        agency: String(h.agencyName || h.agencyCode || ''),
+        due: iso(h.closeDate),
+        url: `https://www.grants.gov/search-results-detail/${encodeURIComponent(h.id)}`,
+        summary: [h.oppStatus, h.docType, (h.alnist || []).length ? 'ALN ' + h.alnist.join(', ') : ''].filter(Boolean).join(' · '),
+        type: 'Grant ' + String(h.oppStatus || ''),
+      });
+    }
+  }
+  return out;
+}

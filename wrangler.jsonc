@@ -6,6 +6,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
   "browser": { "binding": "BROWSER" },
+  // Document hub files (past performance, resumes, prior proposals).
+  "r2_buckets": [{ "binding": "DOCS", "bucket_name": "cloudgovsi-docs" }],
+  // Alert email, sent only to addresses verified in Cloudflare Email Routing.
+  "send_email": [{ "name": "MAILER" }],
   "observability": { "enabled": true },
   // Daily scan of all three sources at 11:17 UTC (6:17 AM Eastern).
   "triggers": { "crons": ["17 11 * * *"] },
@@ -18,7 +22,9 @@
     // Public Purchase bid emails arrive here through Cloudflare Email Routing.
     "INBOUND_ADDRESS": "bids@in.cloudonesoftware.com",
     // Besides Public Purchase itself, only these addresses may forward bid emails in.
-    "INBOUND_OWNER_ADDRESSES": "kmelie@cloudonesoftware.com,kennethmelie@gmail.com"
+    "INBOUND_OWNER_ADDRESSES": "kmelie@cloudonesoftware.com,kennethmelie@gmail.com",
+    // Alerts are sent from this address on the Email Routing subdomain.
+    "ALERT_FROM": "alerts@in.cloudonesoftware.com"
   }
   // Secrets (set in the Cloudflare dashboard, never in this file):
   //   ANTHROPIC_API_KEY, SUPABASE_SERVICE_ROLE_KEY

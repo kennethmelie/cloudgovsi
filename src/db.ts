@@ -18,7 +18,7 @@ export class Db {
     }
   }
 
-  private async call(path: string, init: RequestInit = {}, extra: Record<string, string> = {}) {
+  async call(path: string, init: RequestInit = {}, extra: Record<string, string> = {}) {
     const r = await fetch(this.base + path, {
       ...init,
       headers: { ...this.headers, 'content-type': 'application/json', ...extra },
