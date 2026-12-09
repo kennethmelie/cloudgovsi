@@ -3,6 +3,7 @@ import { Db, enc } from './db';
 import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } from './pipeline';
 import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteList, riskReview, trackRecompete } from './agents';
 import { daily } from './daily';
+import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
 import { deleteDoc, downloadDoc, uploadDoc } from './docs';
 import { docx, xlsx } from './export';
 import { createKey, workspaceForKey } from './keys';
@@ -14,7 +15,7 @@ import { Env, HttpError, Opportunity, SCANNED, Source, SOURCES, sourceForUrl } f
 const STAGES = ['new', 'qualify', 'write', 'ready', 'submitted', 'nobid', 'won', 'lost'];
 const file = (bytes: Uint8Array | string, name: string, type: string) => new Response(bytes, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name.replace(/[^\w .-]/g, '_')}"`, 'cache-control': 'no-store' } });
 const safeName = (s: string) => String(s || 'response').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'response';
-const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at,value_estimate,owner_email,go_decision,go_score,go_detail,brief,capture_plan,market,contacts,outcome_reason,award_amount,awardee,amended_at,updated_at,stale';
+const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at,value_estimate,owner_email,go_decision,go_score,go_detail,brief,capture_plan,market,contacts,outcome_reason,award_amount,awardee,amended_at,updated_at,stale,sub';
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
@@ -40,7 +41,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
 
   switch (`${req.method} ${parts[0]}`) {
     case 'GET state': {
-      const [w, profile, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings, keys, members] = await Promise.all([
+      const [w, profile, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings, keys, members, subNotices, primes] = await Promise.all([
         db.select('workspaces', `select=id,name&id=eq.${ws}`),
         db.select('capture_profiles', `select=data&${f}`),
         db.select('opportunities', `select=${OPP_COLS}&${f}&order=pwin.desc.nullslast&limit=1000`),
@@ -55,9 +56,11 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
         db.select('workspace_settings', `select=alert_email,digest_enabled,reminder_days,stale_days,slack_webhook,teams_webhook,webhook_url&${f}`),
         db.select('api_keys', `select=id,name,prefix,created_at,last_used_at,revoked_at&${f}&order=created_at.desc`).catch(() => []),
         db.select('workspace_members', `select=user_id,role&${f}`),
+        db.select('sub_notices', `select=*&${f}&order=sub_pwin.desc.nullslast&limit=300`).catch(() => []),
+        db.select('teaming_primes', `select=*&${f}&order=fit.desc.nullslast,total.desc&limit=100`).catch(() => []),
       ]);
       const role = members.find((m: any) => m.user_id === me.userId)?.role || 'viewer';
-      return json({ workspace: w[0], profile: profile[0]?.data || null, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings: settings[0] || {}, keys, role, email: me.email });
+      return json({ workspace: w[0], profile: profile[0]?.data || null, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings: settings[0] || {}, keys, role, email: me.email, subNotices, primes });
     }
     case 'PUT profile': {
       const data = body && typeof body === 'object' ? body : {};
@@ -131,6 +134,11 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST review': return json(await riskReview(env, db, ws, id));
     case 'POST market': return json(await marketIntel(env, db, ws, id));
     case 'POST outreach': return json(await outreachDraft(env, db, ws, id, String(body.purpose || '').slice(0, 300)));
+    case 'POST subscore': return json(await scoreSubs(env, db, ws, Array.isArray(body.ids) ? body.ids.map(String).slice(0, 100) : undefined));
+    case 'POST subnet': return json(await scanSubnet(env, db, ws, Math.min(5, Math.max(1, Number(body.pages) || 3))));
+    case 'POST primes': return json(await buildPrimes(env, db, ws));
+    case 'POST teaming': return json(await teamingDraft(env, db, ws, String(body.kind || ''), String(body.id || '')));
+    case 'PATCH teaming': return json(await setTeaming(db, ws, String(body.kind || ''), id, body));
     case 'GET recompetes': return json(await recompeteList(db, ws));
     case 'POST recompetes': return json({ id: await trackRecompete(env, db, ws, body || {}) });
     case 'POST tasks': {

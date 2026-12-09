@@ -1,0 +1,246 @@
+import { claudeJSON } from './claude';
+import { Db, enc } from './db';
+import { profileOf, slug } from './pipeline';
+import { today } from './prompts';
+import { snapshot, Snapshot } from './sources/browser';
+import { searchAwards } from './sources/usaspending';
+import { Env, HttpError, Opportunity } from './types';
+
+/**
+ * Subcontractor tab. CloudGovSI scores everything as prime first; this module looks at the
+ * other side: bids the company can't win alone, primes' own subcontracting notices on SBA SUBNet,
+ * and the primes worth teaming with. Outreach is drafted only; a person sends it.
+ */
+
+export const SUBNET = (page: number) =>
+  `https://www.sba.gov/federal-contracting/contracting-guide/prime-subcontracting/subcontracting-opportunities?state=All${page ? '&page=' + page : ''}`;
+const isoDate = (s?: string) => {
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null;
+};
+const clamp = (n: any) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+const strs = (a: any, n = 3) => (Array.isArray(a) ? a : []).map(String).filter(Boolean).slice(0, n);
+const httpsOrNull = (u: any) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
+const emailOrNull = (e: any) => (typeof e === 'string' && /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(e) ? e : null);
+
+/* ---------- 1. bids we can't win as prime, re-scored as a subcontractor ---------- */
+
+/** Candidates: scored bids that need subcontractors or fall below the prime bar, still open. */
+export async function subCandidates(db: Db, ws: string, bar = 70): Promise<Opportunity[]> {
+  const t = today();
+  const rows = await db.select<Opportunity>('opportunities',
+    `select=id,source,title,number,agency,due,naics,set_aside,type,summary,pwin,requires_subcontracting,gaps,market,stage,sub&workspace_id=eq.${ws}&scored_at=not.is.null&and=(or(requires_subcontracting.eq.true,pwin.lt.${bar}),or(due.is.null,due.gte.${t}))&stage=not.in.(submitted,won,lost)&limit=200`);
+  return rows;
+}
+
+export function subScorePrompt(profile: unknown, list: Opportunity[]) {
+  return `You advise a small software company on teaming. Today is ${today()}.
+COMPANY PROFILE (JSON): ${JSON.stringify(profile)}
+These bids scored low for the company AS PRIME, usually because they need work it doesn't do itself.
+BIDS (JSON): ${JSON.stringify(list.map(o => ({ id: o.id, title: o.title, agency: o.agency, due: o.due, naics: o.naics, setAside: o.set_aside, type: o.type, summary: String(o.summary || '').slice(0, 1200), primeGaps: o.gaps, likelyPrimes: ((o as any).market?.competitors || []).slice(0, 5).map((c: any) => c.name) })))}
+For each bid, score subPwin: the probability (0-100) that the company wins a SUBCONTRACT on it by joining a prime's team, doing only the part that fits its capabilities.
+- role: the specific scope it would self-perform as a sub (one short phrase), or "" if no part fits.
+- share: rough share of the work in percent that role represents.
+- primeType: the kind of prime that would lead it (e.g. "construction general contractor", "large IT integrator").
+- likelyPrimes: names ONLY from likelyPrimes in the input; never invent a company.
+- If no part of the work fits the company, subPwin is at most 10.
+- Be conservative; never inflate.
+Return a JSON array: [{"id":"...","subPwin":0,"role":"","share":0,"primeType":"","likelyPrimes":[],"reasons":["up to 3"],"gaps":["up to 3"]}]`;
+}
+
+export async function scoreSubs(env: Env, db: Db, ws: string, ids?: string[], onlyNew = false) {
+  const profile = await profileOf(db, ws);
+  let list = await subCandidates(db, ws);
+  if (ids?.length) { const want = new Set(ids); list = list.filter(o => want.has(o.id)); }
+  if (onlyNew) list = list.filter(o => !(o as any).sub?.at);
+  let n = 0;
+  for (let i = 0; i < list.length; i += 10) {
+    const batch = list.slice(i, i + 10);
+    const res = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, subScorePrompt(profile, batch));
+    const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));
+    for (const o of batch) {
+      const r = by.get(o.id);
+      if (!r) continue;
+      const allowed = new Set(((o as any).market?.competitors || []).map((c: any) => String(c.name).toUpperCase()));
+      const sub = {
+        pwin: clamp(r.subPwin), role: String(r.role || '').slice(0, 200), share: clamp(r.share),
+        primeType: String(r.primeType || '').slice(0, 120),
+        likelyPrimes: strs(r.likelyPrimes, 5).filter(p => allowed.has(p.toUpperCase())),
+        reasons: strs(r.reasons), gaps: strs(r.gaps), at: new Date().toISOString(),
+      };
+      await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(o.id)}`, { sub });
+      n++;
+    }
+  }
+  await db.audit(ws, 'sub-score', `${n} bids scored as subcontractor`);
+  return { scored: n, candidates: list.length };
+}
+
+/* ---------- 2. subcontracting notices from SBA SUBNet (public, no login) ---------- */
+
+export function subnetPrompt(snap: Snapshot) {
+  return `Below is text read from the public SBA SUBNet page, where prime contractors post subcontracting opportunities, then the links on the page. List every opportunity that actually appears in the text. Never invent one; skip navigation.
+For "url", copy an exact link from LINKS that belongs to that listing (its title, or a "learn more" link in its description). Leave it empty if none; never build a link.
+For "contactEmail", copy an email address only if it appears in that listing's text.
+Return a JSON array: [{"title":"","prime":"business name","description":"one or two sentences","naics":"6-digit code","place":"","closes":"M/D/YYYY or YYYY-MM-DD or empty","starts":"","contact":"point of contact name","contactEmail":"","url":""}]. Empty array if none.
+TEXT:
+${snap.text.slice(0, 70000)}
+LINKS (text → url):
+${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`;
+}
+
+export function noticeScorePrompt(profile: unknown, list: any[]) {
+  return `You advise a small software company on subcontracting. Today is ${today()}.
+COMPANY PROFILE (JSON): ${JSON.stringify(profile)}
+Prime contractors posted these subcontracting opportunities (JSON): ${JSON.stringify(list.map(n => ({ id: n.id, title: n.title, prime: n.prime, naics: n.naics, place: n.place, closes: n.closes, description: String(n.description || '').slice(0, 800) })))}
+For each, score subPwin (0-100): the chance the company wins this subcontract doing the work itself. Closed ones get 0. Work outside its capabilities (construction, trades, medical, goods) gets at most 10.
+Return a JSON array: [{"id":"...","subPwin":0,"role":"the scope it would do, or empty","reasons":["up to 2"],"gaps":["up to 2"]}]`;
+}
+
+export async function scanSubnet(env: Env, db: Db, ws: string, pages = 3) {
+  const found: any[] = [];
+  for (let p = 0; p < pages; p++) {
+    const snap = await snapshot(env, SUBNET(p));
+    const items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, subnetPrompt(snap));
+    const list = (Array.isArray(items) ? items : []).filter(i => i && i.title);
+    for (const i of list) {
+      const url = httpsOrNull(i.url) && snap.links.some(l => l.h === i.url) ? i.url : null;
+      found.push({
+        workspace_id: ws, id: slug('subnet-' + (i.prime || '') + '-' + i.title),
+        title: String(i.title).slice(0, 300), prime: String(i.prime || '').slice(0, 200) || null,
+        description: String(i.description || '').slice(0, 1500) || null, naics: /^\d{6}$/.test(String(i.naics)) ? String(i.naics) : null,
+        place: String(i.place || '').slice(0, 120) || null, closes: isoDate(i.closes), starts: isoDate(i.starts),
+        contact: String(i.contact || '').slice(0, 160) || null, contact_email: emailOrNull(i.contactEmail), url, source: 'SBA SUBNet',
+        sub_pwin: null, role: null, reasons: [], gaps: [], scored_at: null,
+      });
+    }
+    if (!list.length) break;
+  }
+  const uniq = [...new Map(found.map(n => [n.id, n])).values()];
+  const ids = uniq.map(n => enc(`"${n.id}"`)).join(',');
+  const known = ids ? await db.select('sub_notices', `select=id,scored_at&workspace_id=eq.${ws}&id=in.(${ids})`) : [];
+  const scored = new Set(known.filter((k: any) => k.scored_at).map((k: any) => k.id));
+  const fresh = uniq.filter(n => !scored.has(n.id));
+  const profile = await profileOf(db, ws);
+  for (let i = 0; i < fresh.length; i += 15) {
+    const batch = fresh.slice(i, i + 15);
+    const res = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, noticeScorePrompt(profile, batch));
+    const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));
+    for (const n of batch) {
+      const r = by.get(n.id);
+      if (r) Object.assign(n, { sub_pwin: clamp(r.subPwin), role: String(r.role || '').slice(0, 200) || null, reasons: strs(r.reasons, 2), gaps: strs(r.gaps, 2), scored_at: new Date().toISOString() });
+    }
+  }
+  if (fresh.length) await db.upsert('sub_notices', fresh, 'workspace_id,id');
+  await db.audit(ws, 'subnet', `SBA SUBNet: ${uniq.length} notices read, ${fresh.length} new`);
+  return { read: uniq.length, fresh: fresh.length };
+}
+
+/* ---------- 3. primes to team with (USAspending, public) ---------- */
+
+/** Groups award recipients in the company's NAICS codes, plus likely primes on its sub candidates. */
+export function groupPrimes(awards: { recipient: string; amount: number; agency: string; awardId: string; description: string; url: string; end: string }[], naics: string[]) {
+  const m = new Map<string, any>();
+  for (const a of awards) {
+    if (!a.recipient) continue;
+    const k = a.recipient.toUpperCase().replace(/[.,]/g, '').replace(/\s+(INC|LLC|CORP|CORPORATION|CO|LTD|LP|LLP)$/, '').trim();
+    const e = m.get(k) || { name: a.recipient, total: 0, awards: 0, agencies: new Set<string>(), examples: [] as any[] };
+    e.total += a.amount || 0; e.awards++;
+    if (a.agency) e.agencies.add(a.agency);
+    if (e.examples.length < 3) e.examples.push({ awardId: a.awardId, amount: a.amount, end: a.end, description: a.description.slice(0, 200), url: a.url });
+    m.set(k, e);
+  }
+  return [...m.values()].sort((a, b) => b.total - a.total).map(e => ({ ...e, agencies: [...e.agencies].slice(0, 5), naics }));
+}
+
+export async function buildPrimes(env: Env, db: Db, ws: string) {
+  const profile: any = await profileOf(db, ws);
+  const naics: string[] = (profile.naics || []).filter((n: string) => /^\d{6}$/.test(n)).slice(0, 5);
+  if (!naics.length) throw new HttpError(400, 'Add NAICS codes to the capture profile first.');
+  const awards: any[] = [];
+  for (let page = 1; page <= 2; page++) {
+    const batch = await searchAwards({ naics, years: 3, limit: 100, page });
+    awards.push(...batch);
+    if (batch.length < 100) break;
+  }
+  const grouped = groupPrimes(awards, naics).slice(0, 30);
+  // Link primes to the bids where market intel named them.
+  const cands = await subCandidates(db, ws);
+  for (const g of grouped) {
+    const up = g.name.toUpperCase();
+    g.linked_bids = cands.filter(o => ((o as any).market?.competitors || []).some((c: any) => String(c.name).toUpperCase() === up)).map(o => ({ id: o.id, title: o.title })).slice(0, 5);
+  }
+  const fit = grouped.length ? await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST,
+    `You advise a small software company looking for primes to join as a subcontractor.
+COMPANY PROFILE (JSON): ${JSON.stringify({ capabilities: profile.capabilities, naics: profile.naics, sizeStatus: profile.sizeStatus, certifications: profile.certifications, pastPerformance: String(profile.pastPerformance || '').slice(0, 1500) })}
+PRIMES, from federal awards in the company's NAICS codes over 3 years (JSON): ${JSON.stringify(grouped.map(g => ({ name: g.name, total: Math.round(g.total), awards: g.awards, agencies: g.agencies, examples: g.examples.map((x: any) => x.description) })))}
+For each prime, score fit (0-100): how good a teaming partner it is for this company as a sub (large primes with small-business subcontracting goals in its NAICS score higher; direct small competitors score lower). Say why in one sentence. Use only the data given.
+Return a JSON array: [{"name":"exactly as given","fit":0,"why":""}]`) : [];
+  const fitBy = new Map((Array.isArray(fit) ? fit : []).map(f => [String(f.name).toUpperCase(), f]));
+  const rows = grouped.map(g => {
+    const f: any = fitBy.get(g.name.toUpperCase()) || {};
+    return { workspace_id: ws, id: slug(g.name), name: g.name.slice(0, 200), total: Math.round(g.total), awards: g.awards, agencies: g.agencies, naics: g.naics, examples: g.examples, linked_bids: g.linked_bids, fit: f.fit == null ? null : clamp(f.fit), why: String(f.why || '').slice(0, 300) || null, updated_at: new Date().toISOString() };
+  });
+  // Keep status, contacts and drafts the team already set on known primes.
+  if (rows.length) await db.upsert('teaming_primes', rows, 'workspace_id,id');
+  await db.audit(ws, 'primes', `${rows.length} primes from ${awards.length} USAspending awards`);
+  return { primes: rows.length, awards: awards.length };
+}
+
+/* ---------- 4. teaming outreach (draft only) ---------- */
+
+export function outreachPrompt(profile: any, kind: 'bid' | 'notice' | 'prime', target: any) {
+  return `Draft a short teaming email from the company to a prime contractor. Today is ${today()}.
+Voice: plain, direct, short sentences, like a busy founder writing it himself. No buzzwords, no flattery, no exclamation marks. Never use the phrase "I came across".
+Content: who we are in one line, the specific scope we would self-perform as a subcontractor, one or two relevant past performance points from the profile, our registrations (UEI, CAGE, NAICS, size status) if given, and a simple ask (a short call, or their small business liaison's contact). Under 170 words.
+Never invent facts, contract numbers, people or certifications not in the profile.
+${kind === 'bid' ? 'This is about a specific solicitation the prime may bid on.' : kind === 'notice' ? 'This answers a subcontracting opportunity the prime posted on SBA SUBNet.' : 'This is a general introduction to a prime that wins work in our NAICS codes.'}
+TARGET (JSON): ${JSON.stringify(target)}
+PROFILE (JSON): ${JSON.stringify({ legalName: profile.legalName, dba: profile.dba, uei: profile.uei, cage: profile.cage, naics: profile.naics, sizeStatus: profile.sizeStatus, certifications: profile.certifications, capabilities: String(profile.capabilities || '').slice(0, 1500), pastPerformance: String(profile.pastPerformance || '').slice(0, 1500), contact: profile.contact })}
+Return JSON: {"to":"email if known from TARGET, else empty","subject":"","body":""}`;
+}
+
+export async function teamingDraft(env: Env, db: Db, ws: string, kind: string, id: string) {
+  const profile: any = await profileOf(db, ws);
+  const f = `workspace_id=eq.${ws}&id=eq.${enc(id)}`;
+  let target: any, table: string;
+  if (kind === 'bid') {
+    const [o] = await db.select<Opportunity>('opportunities', `select=id,title,number,agency,due,summary,sub&${f}`);
+    if (!o) throw new HttpError(404, 'Bid not found.');
+    target = { solicitation: o.title, number: o.number, agency: o.agency, due: o.due, ourRole: (o as any).sub?.role, likelyPrimes: (o as any).sub?.likelyPrimes };
+    table = 'opportunities';
+  } else if (kind === 'notice') {
+    const [n] = await db.select('sub_notices', `select=*&${f}`);
+    if (!n) throw new HttpError(404, 'Notice not found.');
+    target = { title: n.title, prime: n.prime, contact: n.contact, email: n.contact_email, naics: n.naics, closes: n.closes, description: n.description, ourRole: n.role };
+    table = 'sub_notices';
+  } else if (kind === 'prime') {
+    const [p] = await db.select('teaming_primes', `select=*&${f}`);
+    if (!p) throw new HttpError(404, 'Prime not found.');
+    target = { prime: p.name, contact: p.contact, email: p.contact_email, agencies: p.agencies, recentWork: (p.examples || []).map((x: any) => x.description), bids: p.linked_bids };
+    table = 'teaming_primes';
+  } else throw new HttpError(400, 'kind must be bid, notice or prime.');
+  const d = await claudeJSON<any>(env, env.CLAUDE_MODEL_FAST, outreachPrompt(profile, kind as any, target));
+  const draft = { to: emailOrNull(d.to) || emailOrNull(target.email) || '', subject: String(d.subject || '').slice(0, 200), body: String(d.body || '').replace(/I came across/gi, 'I saw').slice(0, 4000), at: new Date().toISOString() };
+  if (table === 'opportunities') {
+    const [o] = await db.select('opportunities', `select=sub&${f}`);
+    await db.update(table, f, { sub: { ...(o?.sub || {}), outreach: draft } });
+  } else await db.update(table, f, { outreach: draft });
+  await db.audit(ws, 'teaming-draft', `${kind} ${id}`);
+  return draft;
+}
+
+export async function setTeaming(db: Db, ws: string, kind: string, id: string, body: any) {
+  const table = kind === 'notice' ? 'sub_notices' : kind === 'prime' ? 'teaming_primes' : '';
+  if (!table) throw new HttpError(400, 'kind must be notice or prime.');
+  const p: any = {};
+  if (body.status) { if (!['new', 'contacted', 'teaming', 'pass'].includes(body.status)) throw new HttpError(400, 'Bad status.'); p.status = body.status; }
+  if ('contact' in body) p.contact = String(body.contact || '').slice(0, 160) || null;
+  if ('contact_email' in body) { const e = String(body.contact_email || '').trim(); if (e && !emailOrNull(e)) throw new HttpError(400, 'That email address does not look right.'); p.contact_email = e || null; }
+  if (!Object.keys(p).length) throw new HttpError(400, 'Nothing to change.');
+  await db.update(table, `workspace_id=eq.${ws}&id=eq.${enc(id)}`, p);
+  await db.audit(ws, 'teaming', `${kind} ${id} ${JSON.stringify(p).slice(0, 120)}`);
+  return { ok: true };
+}

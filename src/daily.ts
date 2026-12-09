@@ -2,6 +2,7 @@ import { checkAmendment } from './agents';
 import { Db } from './db';
 import { notify, settingsOf } from './notify';
 import { scan } from './pipeline';
+import { scanSubnet, scoreSubs } from './sub';
 import { pageText } from './sources/browser';
 import { samDescription } from './sources/sam';
 import { Env, Opportunity } from './types';
@@ -20,6 +21,11 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   const [p] = await db.select('capture_profiles', `select=data&workspace_id=eq.${ws}`);
   const naics: string[] = Array.isArray(p?.data?.naics) ? p.data.naics : [];
   const report = await scan(env, db, ws, ['SAM.gov', 'NJSTART', 'Grants.gov'], naics, '');
+
+  // Subcontractor tab: new SBA SUBNet notices, and sub scores for newly low-scoring bids.
+  let subnet = 'not run';
+  try { const r = await scanSubnet(env, db, ws, 2); subnet = `${r.read} read, ${r.fresh} new`; } catch (e: any) { subnet = 'failed: ' + String(e?.message || e).slice(0, 120); }
+  try { await scoreSubs(env, db, ws, undefined, true); } catch (e) { console.error('sub score', e); }
 
   // Amendment watch on pursuits we are actively working.
   const tracked = await db.select<Opportunity>('opportunities', `select=*&workspace_id=eq.${ws}&stage=in.${TRACKED}&url=not.is.null&limit=40`);
@@ -57,16 +63,19 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   const since = new Date(Date.now() - 26 * 3600e3).toISOString();
   const fresh = await db.select<Opportunity>('opportunities', `select=id,title,agency,due,pwin,source,url&workspace_id=eq.${ws}&scored_at=gte.${since}&pwin=gte.${threshold}&requires_subcontracting=is.false&order=pwin.desc&limit=25`);
 
+  const subFresh = await db.select('sub_notices', `select=title,prime,closes,sub_pwin,url&workspace_id=eq.${ws}&scored_at=gte.${since}&sub_pwin=gte.60&order=sub_pwin.desc&limit=10`).catch(() => []);
+
   const lines: string[] = [];
   if (fresh.length) lines.push(`New matches at or above ${threshold}% as prime:`, ...fresh.map(o => `- ${o.pwin}% ${o.title} (${o.agency || o.source}, due ${o.due || 'n/a'}) ${o.url || ''}`), '');
+  if (subFresh.length) lines.push('New subcontracting notices that fit (SBA SUBNet):', ...subFresh.map((n: any) => `- ${n.sub_pwin}% ${n.title}, posted by ${n.prime || 'a prime'}, closes ${n.closes || 'n/a'} ${n.url || ''}`), '');
   if (dueSoon.length) lines.push('Deadlines coming up:', ...dueSoon.map(o => `- ${o.due}: ${o.title}`), '');
   if (tasksSoon.length) lines.push('Tasks due:', ...tasksSoon.map((t: any) => `- ${t.due}: ${t.title}${t.owner_email ? ' (' + t.owner_email + ')' : ''}`), '');
   if (amended.length) lines.push('Amendments detected:', ...amended.map(a => '- ' + a), '');
   if (stale.length) lines.push(`Stale pursuits (no change in ${s.stale_days || 14} days):`, ...stale.map(o => `- ${o.title} (${o.stage})`), '');
   if (lapsed.length) lines.push('Moved to No bid after the deadline passed:', ...lapsed.map(o => '- ' + o.title), '');
-  lines.push('Scans: ' + Object.entries(report).map(([k, v]) => `${k} ${v}`).join('; '));
+  lines.push('Scans: ' + Object.entries(report).map(([k, v]) => `${k} ${v}`).join('; ') + `; SBA SUBNet ${subnet}`);
 
-  const worthSending = fresh.length || dueSoon.length || tasksSoon.length || amended.length || stale.length || lapsed.length;
+  const worthSending = fresh.length || subFresh.length || dueSoon.length || tasksSoon.length || amended.length || stale.length || lapsed.length;
   if (s.digest_enabled !== false && worthSending) {
     await notify(env, s, 'daily_digest', `CloudGovSI: ${fresh.length} new match${fresh.length === 1 ? '' : 'es'}, ${dueSoon.length} deadline${dueSoon.length === 1 ? '' : 's'} soon`, lines, { fresh, dueSoon, amended, stale: stale.map(o => o.id) });
   }

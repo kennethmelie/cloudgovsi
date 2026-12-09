@@ -24,7 +24,7 @@ async function load() {
   S.req = {}; d.requirements.forEach(r => S.req[r.opportunity_id] = r);
   S.drafts = {}; d.drafts.forEach(r => S.drafts[r.opportunity_id] = r);
   S.profile = d.profile; S.ledger = d.ledger; S.runs = d.runs;
-  Object.assign(S, { tasks: d.tasks || [], notes: d.notes || [], amendments: d.amendments || [], documents: d.documents || [], settings: d.settings || {}, keys: d.keys || [], role: d.role || 'viewer', email: d.email || '' });
+  Object.assign(S, { tasks: d.tasks || [], notes: d.notes || [], amendments: d.amendments || [], documents: d.documents || [], settings: d.settings || {}, keys: d.keys || [], role: d.role || 'viewer', email: d.email || '', subNotices: d.subNotices || [], primes: d.primes || [] });
   $('#whoEmail').textContent = d.email || '';
   render();
 }
