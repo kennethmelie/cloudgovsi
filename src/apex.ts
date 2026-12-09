@@ -37,7 +37,32 @@ export const CRITICAL_TECH = ['Trusted AI and autonomy', 'Integrated network sys
 /** Known centers people pick from; anyone else uses the locator. */
 export const CENTERS: Record<string, { center: string; centerUrl: string; signupUrl: string; contactsUrl: string }> = {
   NJ: { center: 'NJIT APEX Accelerator', centerUrl: 'https://www.njit.edu/apex/', signupUrl: 'https://njitapex.ecenterdirect.com/signup', contactsUrl: 'https://www.njit.edu/apex/contacts' },
+  // NJIT serves every NJ county except Union; Union County companies go to UCEDC's APEX Accelerator.
+  'NJ-UNION': { center: 'UCEDC APEX Accelerator (Union County)', centerUrl: 'https://ucedc.com/', signupUrl: 'https://ucedc.com/contact/', contactsUrl: 'https://ucedc.com/contact/' },
 };
+
+/**
+ * Money to perform an award: payroll, equipment and mobilization before the first government payment
+ * (often 30+ days after an accepted invoice). UCEDC, a nonprofit lender that also runs an APEX Accelerator,
+ * lends to NJ, NYC and parts of NY and PA businesses. Figures from ucedc.com/loans, checked Dec 2026.
+ */
+export const FINANCING = [
+  { id: 'ucedc_rapid', lender: 'UCEDC', name: 'Rapid Response Loan', amount: 'Up to $10,000', terms: 'No collateral; decision in two days or less', fit: 'Small task orders and first invoices', url: 'https://ucedc.com/loans/microloans/' },
+  { id: 'ucedc_primelock', lender: 'UCEDC', name: 'Prime Lock Loan', amount: 'Up to $25,000', terms: 'No collateral; rate locked at 5.0% for up to five years', fit: 'Working capital to start a new contract', url: 'https://ucedc.com/loans/microloans/' },
+  { id: 'ucedc_micro', lender: 'UCEDC', name: 'Microloan', amount: 'Up to $35,000 (under 2 years in business) or $50,000 (established, profitable)', terms: 'Fixed 5.0%–7.75%, up to 6 years, as little as 10% down, no prepayment penalty', fit: 'Working capital, equipment, inventory', url: 'https://ucedc.com/loans/microloans/' },
+  { id: 'ucedc_50k', lender: 'UCEDC', name: 'Loans over $50,000', amount: 'Over $50,000', terms: 'Set case by case after pre-qualification', fit: 'Larger awards and multi-year contracts', url: 'https://ucedc.com/loans/loans-over-50000/' },
+  { id: 'ucedc_504', lender: 'UCEDC', name: 'SBA 504 loan', amount: 'SBA portion up to $5.5M; projects can exceed $20M with a bank', terms: 'Long-term, fixed; for real estate and major equipment', fit: 'Facility or major equipment a contract needs', url: 'https://ucedc.com/loans/products/' },
+];
+export const FINANCING_LINKS = { prequal: 'https://ucedc.com/loans/prequal/', checklist: 'https://ucedc.com/loans/checklist/', calculator: 'https://ucedc.com/loans/payment-calculator/' };
+
+/** Which product fits a bid's estimated value, as a starting point to discuss with the lender. */
+export function financingFor(value: number | null | undefined) {
+  const v = Number(value) || 0;
+  if (!v) return null;
+  const need = Math.round(v * 0.15 / 1000) * 1000; // about two months of a one-year award's spend before the first payment
+  const pick = need <= 10000 ? 'ucedc_rapid' : need <= 25000 ? 'ucedc_primelock' : need <= 50000 ? 'ucedc_micro' : 'ucedc_50k';
+  return { need, product: FINANCING.find(f => f.id === pick)! };
+}
 
 const STATUSES = ['not_registered', 'signed_up', 'assigned', 'active'];
 const KINDS = ['counseling', 'proposal_review', 'bid_match', 'registration', 'training', 'event', 'award_report', 'other'];
@@ -217,7 +242,7 @@ export function assess(f: { today: string; profile: any; rel: any; vault: any[];
 async function facts(db: Db, ws: string) {
   const [profile, rel, vault, opps, eng, members, reqs] = await Promise.all([
     profileOf(db, ws), relationship(db, ws), vaultState(db, ws),
-    db.select('opportunities', `select=id,title,agency,number,stage,type,award_amount,awardee,submitted_at,due,source,naics,set_aside,pwin&workspace_id=eq.${ws}&limit=3000`),
+    db.select('opportunities', `select=id,title,agency,number,stage,type,award_amount,awardee,submitted_at,due,source,naics,set_aside,pwin,value_estimate&workspace_id=eq.${ws}&limit=3000`),
     db.select('apex_engagements', `select=*&workspace_id=eq.${ws}&order=day.desc,id.desc&limit=500`),
     db.select('workspace_members', `select=role,adviser&workspace_id=eq.${ws}`).catch(() => []),
     db.select('requirements', `select=opportunity_id,tabs&workspace_id=eq.${ws}&limit=500`).catch(() => []),
@@ -233,6 +258,7 @@ export async function apexState(db: Db, ws: string) {
   const center = f.rel.center ? f.rel : { ...(CENTERS[String(f.profile.state || 'NJ').toUpperCase()] || {}), ...f.rel };
   const won = f.opps.filter((o: any) => o.stage === 'won');
   return {
+    financing: { products: FINANCING, links: FINANCING_LINKS, bids: f.opps.filter((o: any) => ['ready', 'submitted', 'won'].includes(o.stage) && (o.award_amount || o.value_estimate)).map((o: any) => ({ id: o.id, title: o.title, stage: o.stage, value: Number(o.award_amount || o.value_estimate), plan: financingFor(o.award_amount || o.value_estimate) })).filter((b: any) => b.plan).slice(0, 8) },
     program: PROGRAM, criticalTech: CRITICAL_TECH, kinds: KINDS, statuses: STATUSES, centers: CENTERS,
     relationship: center, readiness: a, engagements: f.eng,
     upcoming: f.eng.filter((e: any) => e.next_date && !e.done && e.next_date >= today).sort((x: any, y: any) => x.next_date.localeCompare(y.next_date)).slice(0, 5),

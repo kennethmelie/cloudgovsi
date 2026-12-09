@@ -42,6 +42,7 @@ function view() {
       ${D.upcoming.length ? `<div class="cgcard"><h4>Coming up</h4><ul class="fwul">${D.upcoming.map(u => `<li><b>${esc(u.next_date)}</b> ${esc(u.next_step || u.topic)}</li>`).join('')}</ul></div>` : ''}
     </div>
   </div>
+  ${finCard(D.financing)}
   <div class="cgcard"><h4>Log a session or request</h4>
     <div class="bar"><select id="axKind" style="width:auto">${Object.entries(KIND).filter(([k]) => k !== 'award_report').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input id="axDay" type="date" value="${new Date().toLocaleDateString('en-CA')}" style="width:auto"><input id="axTopic" placeholder="What it was about" style="flex:2"></div>
     <div class="bar"><input id="axNext" placeholder="Next step (optional)" style="flex:2"><input id="axNextDate" type="date" style="width:auto" aria-label="Next step date"><select id="axOpp" style="flex:1"><option value="">Not about one bid</option>${Object.values(S.opps || {}).filter(o => ['qualify', 'write', 'ready', 'submitted'].includes(o.stage)).slice(0, 80).map(o => `<option value="${esc(o.id)}">${esc(String(o.title).slice(0, 60))}</option>`).join('')}</select><button class="pri" id="axLog">Log it</button></div>
@@ -49,6 +50,16 @@ function view() {
   <div class="cgcard"><h4>History <small class="muted">${D.engagements.length}</small></h4>
     ${D.engagements.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Topic</th><th>Next</th><th></th></tr></thead><tbody>${D.engagements.map(e => `<tr><td data-l="Date" class="nowrap">${esc(e.day)}</td><td data-l="Kind">${esc(KIND[e.kind] || e.kind)}</td><td data-l="Topic" class="nm">${esc(e.topic)}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</td><td data-l="Next">${e.next_step ? `${esc(e.next_step)}${e.next_date ? ` <small class="muted">${esc(e.next_date)}</small>` : ''}${e.done ? ' ✓' : ''}` : '—'}</td><td class="nowrap">${e.next_step && !e.done ? `<button class="ghost" data-axdone="${e.id}">Done</button> ` : ''}<button class="ghost" data-axdel="${e.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing logged yet. Log each counseling session, proposal review and event; it keeps your history in one place and feeds the counselor brief.</p>'}</div>
   <p class="muted">What centers do: ${P.services.map(esc).join(' · ')}. What they ask of clients: ${P.clientDuties.map(esc).join(' · ')}. APEX bid-match emails sent to your workspace bid inbox are read onto the board automatically.</p>`;
+}
+
+function finCard(F) {
+  if (!F) return '';
+  const usd = n => '$' + Number(n).toLocaleString();
+  return `<div class="cgcard"><h4>Money to perform an award <small class="muted">government pays 30 or more days after an accepted invoice</small></h4>
+  ${F.bids.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Bid</th><th>Value</th><th>Cash to start (about 15%)</th><th>Starting point</th></tr></thead><tbody>${F.bids.map(b => `<tr><td data-l="Bid" class="nm">${esc(b.title)}<small>${esc(b.stage)}</small></td><td data-l="Value">${usd(b.value)}</td><td data-l="Cash to start">${usd(b.plan.need)}</td><td data-l="Starting point"><a href="${esc(b.plan.product.url)}" target="_blank" rel="noopener">${esc(b.plan.product.lender + ' ' + b.plan.product.name)}</a></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Bids that are ready, submitted or won with a dollar value show here with the cash they would need up front.</p>'}
+  <div class="scroll"><table class="stack"><thead><tr><th>Lender and product</th><th>Amount</th><th>Terms</th><th>Good for</th></tr></thead><tbody>${F.products.map(p => `<tr><td data-l="Product" class="nm"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.lender + ' ' + p.name)}</a></td><td data-l="Amount">${esc(p.amount)}</td><td data-l="Terms">${esc(p.terms)}</td><td data-l="Good for">${esc(p.fit)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="bar" style="margin-top:8px"><a class="btn pri" href="${esc(F.links.prequal)}" target="_blank" rel="noopener">UCEDC pre-qualification</a><a class="btn ghost" href="${esc(F.links.checklist)}" target="_blank" rel="noopener">Loan checklist</a><a class="btn ghost" href="${esc(F.links.calculator)}" target="_blank" rel="noopener">Payment calculator</a></div>
+  <p class="muted">UCEDC is a nonprofit lender for New Jersey, New York City and parts of New York and Pennsylvania, and runs the APEX Accelerator for Union County. Amounts and rates are from ucedc.com and can change; the lender decides. Keep the last two years of financial statements in the vault (GSA financials slot); the lender will also ask for tax returns.</p></div>`;
 }
 
 function editForm(D) {
