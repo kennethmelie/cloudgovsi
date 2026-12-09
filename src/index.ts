@@ -186,6 +186,13 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       if ((env as TenantEnv).__kind === 'internal') throw new HttpError(400, "The operator's own key is set in the Worker settings.");
       await setSecret(env, ws, name, value, me.email); return json({ ok: true });
     }
+    case 'POST keyrotated': {
+      // The operator's own SAM.gov key lives in Worker secrets; record when it was last replaced.
+      if (pick.role !== 'owner' || (env as TenantEnv).__kind !== 'internal') throw new HttpError(403, 'Operator owner only.');
+      await new Db(env, 'service').upsert('workspace_secrets', { workspace_id: ws, name: 'sam_api_key', value_enc: 'held-in-worker-secrets', last4: String(body.last4 || '').slice(-4) || null, set_at: new Date().toISOString(), set_by: me.email }, 'workspace_id,name');
+      await db.audit(ws, 'secret', `operator SAM.gov key rotation recorded by ${me.email}`);
+      return json({ ok: true });
+    }
     case 'GET members': return json(await listMembers(env, ws));
     case 'POST members': { if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can add people.'); return json(await addMember(env, ws, me.email, body)); }
     case 'DELETE members': { if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can remove people.'); return json(await removeMember(env, ws, me.email, id)); }

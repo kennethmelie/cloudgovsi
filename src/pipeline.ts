@@ -1,6 +1,6 @@
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
-import { samAttachments, pdfFromUrl, Attachment } from './sources/attachments';
+import { markingIn, samAttachments, pdfFromUrl, Attachment } from './sources/attachments';
 import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './prompts';
 import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
@@ -50,12 +50,8 @@ function samCache(db: Db, ws: string) {
 
 async function readListings(env: Env, source: Source, naics: string[], keywords: string, grantKw: string[] = [], db?: Db, ws?: string): Promise<Listing[]> {
   if (source === 'SAM.gov') {
-    if (env.SAM_API_KEY) return searchSam(env, naics, keywords, db && ws ? samCache(db, ws) : undefined);
-    const codes = naics.length ? naics : ['541511'];
-    const res = await pool(codes, 3, async code => fromPage(env, source, await snapshot(env, URLS.samSearch(code, keywords))));
-    const ok = res.filter(r => r.status === 'fulfilled') as PromiseFulfilledResult<Listing[]>[];
-    if (!ok.length) throw (res[0] as PromiseRejectedResult).reason;
-    return ok.flatMap(r => r.value);
+    // SAM.gov's terms forbid scraping its pages: the public API with the workspace's own key is the only way in.
+    return searchSam(env, naics, keywords, db && ws ? samCache(db, ws) : undefined);
   }
   if (source === 'NJSTART') {
     // Table read straight from the public page; the hosted browser is only a fallback.
@@ -203,7 +199,11 @@ export async function extractRequirements(env: Env, db: Db, ws: string, id: stri
   if (o.source === 'SAM.gov' && /^https:\/\/api\.sam\.gov\//.test(detail)) detail = await samDescription(env, detail);
   if ((!detail || detail.length < 400) && o.url && o.source !== 'SAM.gov' && !/\.pdf(\?|$)/i.test(o.url)) { try { detail = await pageText(env, o.url); } catch { /* keep summary */ } }
   // The statement of work and instructions are usually in the notice's attachments.
-  const att = o.source === 'SAM.gov' ? await samAttachments(env, o.url).catch(() => ({ files: [] as Attachment[], skipped: [] as string[] })) : o.url && /\.pdf(\?|$)/i.test(o.url) ? await pdfFromUrl(o.url) : { files: [] as Attachment[], skipped: [] as string[] };
+  const none = { files: [] as Attachment[], skipped: [] as string[], controlled: [] as string[] };
+  const att = o.source === 'SAM.gov' ? await samAttachments(env, o.url).catch(() => none) : o.url && /\.pdf(\?|$)/i.test(o.url) ? await pdfFromUrl(o.url) : none;
+  // A controlled marking in the notice text itself also stops it going to the AI service.
+  const textMark = markingIn(detail);
+  if (textMark) { att.controlled.push(`solicitation text (${textMark})`); detail = ''; }
   const texts = att.files.filter(f => f.kind === 'text').map(f => `\n\n=== ATTACHMENT: ${f.name} ===\n${f.text}`).join('');
   const pdfs = att.files.filter(f => f.kind === 'pdf').map(f => ({ name: f.name, data: f.data! }));
   const names = att.files.map(f => f.name);
@@ -215,7 +215,8 @@ export async function extractRequirements(env: Env, db: Db, ws: string, id: stri
     r = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, requirementsPrompt(o, (detail + texts).slice(0, 150000), await profileOf(db, ws), att.files.filter(f => f.kind === 'text').map(f => f.name)), 16000);
     att.skipped.push(...pdfs.map(p => p.name + ' (Claude could not read this PDF)'));
   }
-  r.overview = { ...(r.overview || {}), attachmentsRead: names.filter(n => !att.skipped.some(s => s.startsWith(n))), attachmentsSkipped: att.skipped };
+  r.overview = { ...(r.overview || {}), attachmentsRead: names.filter(n => !att.skipped.some(s => s.startsWith(n))), attachmentsSkipped: att.skipped, controlled: att.controlled };
+  if (att.controlled.length) await db.audit(ws, 'controlled', `${id}: ${att.controlled.length} file(s) with controlled markings were not stored or sent to AI: ${att.controlled.join('; ').slice(0, 300)}`);
   const tabs: Record<string, any[]> = {};
   for (const k of TAB_KEYS) {
     tabs[k] = (r[k] || []).map((x: any, i: number) => ({ id: k + i, text: String(x.text || ''), mandatory: x.mandatory !== false, ref: String(x.ref || ''), status: x.met === 'yes' ? 'met' : x.met === 'no' ? 'gap' : 'open' }));

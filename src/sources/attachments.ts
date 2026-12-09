@@ -7,6 +7,50 @@ import { Env } from '../types';
 
 export type Attachment = { name: string; kind: 'pdf' | 'text'; bytes?: number; data?: string; text?: string };
 
+/**
+ * Controlled Unclassified Information, distribution-limited and export-controlled material must not
+ * be stored here or sent to an AI service. Files carrying those markings are skipped and flagged.
+ */
+const MARKS: [RegExp, string][] = [
+  [/\bCUI\s*\/\/\s*[A-Z]/, 'CUI banner'],
+  [/CONTROLLED BY:[\s\S]{0,200}CUI CATEGOR(Y|IES):/, 'CUI designation indicator'],
+  [/^\s*CUI\s*$/m, 'CUI banner'],
+  [/DISTRIBUTION STATEMENT [B-F]\.?\s+DISTRIBUTION (IS )?AUTHORIZED TO/, 'distribution statement'],
+  [/TECHNICAL DATA WHOSE EXPORT IS RESTRICTED/, 'export-control warning'],
+  [/\bNOFORN\b/, 'NOFORN'],
+  [/^\s*FOR OFFICIAL USE ONLY\s*$/m, 'FOUO banner'],
+  [/\bLAW ENFORCEMENT SENSITIVE\b/, 'LES marking'],
+];
+/** Real document markings only. A clause that merely mentions CUI or ITAR (for example DFARS 252.204-7012) is not a marking. */
+export function markingIn(text: string): string | null {
+  const t = String(text || '').toUpperCase();
+  for (const [re, label] of MARKS) if (re.test(t)) return label;
+  return null;
+}
+
+/** Best-effort marking search inside a PDF: the raw bytes plus every Flate-compressed content stream. */
+export async function pdfMarking(buf: ArrayBuffer): Promise<string | null> {
+  const u8 = new Uint8Array(buf);
+  const raw = new TextDecoder('latin1').decode(u8);
+  const direct = markingIn(raw); if (direct) return direct;
+  let pos = 0, n = 0;
+  while (n < 400) {
+    const a = raw.indexOf('stream', pos); if (a < 0) break;
+    let start = a + 6; if (raw[start] === '\r') start++; if (raw[start] === '\n') start++;
+    const b = raw.indexOf('endstream', start); if (b < 0) break;
+    pos = b + 9; n++;
+    let end = b; while (end > start && (raw[end - 1] === '\n' || raw[end - 1] === '\r')) end--;
+    try {
+      const out = await new Response(new Blob([u8.subarray(start, end)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+      const t = new TextDecoder('latin1').decode(out);
+      // Text-showing operators keep words in parentheses: join them so a marking split over runs is still found.
+      const words = (t.match(/\(((?:\\.|[^\\)])*)\)/g) || []).map(x => x.slice(1, -1)).join('');
+      const hit = markingIn(t) || markingIn(words); if (hit) return hit;
+    } catch { /* not a Flate stream */ }
+  }
+  return null;
+}
+
 const PRIORITY = /\b(sow|pws|soo|statement of (work|objectives)|performance work|rfq|rfp|solicitation|instructions?|evaluation|section [lm]|pricing|price|questions?|q&a|amendment|combined)\b/i;
 const MAX_PDF = 9 * 1024 * 1024;       // per file
 const MAX_TOTAL = 18 * 1024 * 1024;    // all files
@@ -63,8 +107,8 @@ export async function samResourceLinks(env: Env, noticeId: string): Promise<stri
 }
 
 /** Downloads and prepares up to `max` attachments, most useful first. */
-export async function samAttachments(env: Env, url: string | null | undefined, max = 5): Promise<{ files: Attachment[]; skipped: string[] }> {
-  const id = noticeIdFrom(url); if (!id) return { files: [], skipped: [] };
+export async function samAttachments(env: Env, url: string | null | undefined, max = 5): Promise<{ files: Attachment[]; skipped: string[]; controlled: string[] }> {
+  const id = noticeIdFrom(url); if (!id) return { files: [], skipped: [], controlled: [] };
   const links = await samResourceLinks(env, id).catch(() => []);
   const got: { name: string; type: string; buf: ArrayBuffer }[] = [];
   await Promise.all(links.slice(0, 12).map(async link => {
@@ -78,34 +122,41 @@ export async function samAttachments(env: Env, url: string | null | undefined, m
     } catch { /* skip one bad file */ }
   }));
   got.sort((a, b) => Number(PRIORITY.test(b.name)) - Number(PRIORITY.test(a.name)) || a.buf.byteLength - b.buf.byteLength);
-  const files: Attachment[] = []; const skipped: string[] = []; let total = 0;
+  const files: Attachment[] = []; const skipped: string[] = []; const controlled: string[] = []; let total = 0;
   for (const g of got) {
     if (files.length >= max) { skipped.push(g.name); continue; }
+    const nameMark = markingIn(g.name);
+    if (nameMark) { controlled.push(`${g.name} (${nameMark})`); continue; }
     const isPdf = /pdf/i.test(g.type) || /\.pdf$/i.test(g.name) || new TextDecoder().decode(new Uint8Array(g.buf.slice(0, 5))) === '%PDF-';
     const isZip = new Uint8Array(g.buf.slice(0, 2)).join() === '80,75';
     try {
       if (isPdf) {
+        const mk = await pdfMarking(g.buf); if (mk) { controlled.push(`${g.name} (${mk})`); continue; }
         if (g.buf.byteLength > MAX_PDF || total + g.buf.byteLength > MAX_TOTAL) { skipped.push(g.name + ' (too large)'); continue; }
         total += g.buf.byteLength; files.push({ name: g.name, kind: 'pdf', bytes: g.buf.byteLength, data: b64(g.buf) });
       } else if (isZip) {
         const x = /\.xlsx$/i.test(g.name) ? await zipText(g.buf, /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/) : await zipText(g.buf, /^(word\/(document|header\d*|footer\d*)\.xml|ppt\/slides\/slide\d+\.xml)$/);
         const text = xmlText(x).slice(0, 60000);
+        const mk = markingIn(text); if (mk) { controlled.push(`${g.name} (${mk})`); continue; }
         if (text) files.push({ name: g.name, kind: 'text', text }); else skipped.push(g.name + ' (unreadable)');
       } else if (/text|csv|html/i.test(g.type)) {
-        files.push({ name: g.name, kind: 'text', text: new TextDecoder().decode(g.buf).replace(/<[^>]+>/g, ' ').slice(0, 60000) });
+        const text = new TextDecoder().decode(g.buf).replace(/<[^>]+>/g, ' ').slice(0, 60000);
+        const mk = markingIn(text); if (mk) { controlled.push(`${g.name} (${mk})`); continue; }
+        files.push({ name: g.name, kind: 'text', text });
       } else skipped.push(g.name + ' (format not supported)');
     } catch { skipped.push(g.name + ' (failed)'); }
   }
-  return { files, skipped };
+  return { files, skipped, controlled };
 }
 
 /** A solicitation published as a single PDF (NJSTART notices, agency pages). */
-export async function pdfFromUrl(url: string): Promise<{ files: Attachment[]; skipped: string[] }> {
+export async function pdfFromUrl(url: string): Promise<{ files: Attachment[]; skipped: string[]; controlled: string[] }> {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(40000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; CloudGovSI/1.0; +https://cloudgovsi.com)' } });
-    if (!r.ok) return { files: [], skipped: [url.split('/').pop() + ' (HTTP ' + r.status + ')'] };
+    if (!r.ok) return { files: [], skipped: [url.split('/').pop() + ' (HTTP ' + r.status + ')'], controlled: [] };
     const buf = await r.arrayBuffer(); const name = decodeURIComponent(url.split('/').pop()!.split('?')[0]);
-    if (buf.byteLength > MAX_PDF) return { files: [], skipped: [name + ' (too large)'] };
-    return { files: [{ name, kind: 'pdf', bytes: buf.byteLength, data: b64(buf) }], skipped: [] };
-  } catch { return { files: [], skipped: [url.split('/').pop() + ' (failed)'] }; }
+    const mk = await pdfMarking(buf); if (mk) return { files: [], skipped: [], controlled: [`${name} (${mk})`] };
+    if (buf.byteLength > MAX_PDF) return { files: [], skipped: [name + ' (too large)'], controlled: [] };
+    return { files: [{ name, kind: 'pdf', bytes: buf.byteLength, data: b64(buf) }], skipped: [], controlled: [] };
+  } catch { return { files: [], skipped: [url.split('/').pop() + ' (failed)'], controlled: [] }; }
 }

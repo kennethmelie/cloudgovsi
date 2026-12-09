@@ -14,7 +14,7 @@ export type Lane = 'setaside' | 'cso' | 'simplified' | 'state' | 'rfi' | 'open';
 export const LANES: Record<Lane, string> = {
   setaside: 'Small business set-aside',
   cso: 'Commercial Solutions Opening / BAA',
-  simplified: 'Simplified acquisition',
+  simplified: 'Simplified acquisition (up to $350K)',
   state: 'State contract (past performance)',
   rfi: 'RFI / sources sought (shape the follow-on)',
   open: 'Full and open',

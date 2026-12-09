@@ -93,12 +93,13 @@ export async function evaluate(db: Db, ws: string, id: string, s?: Settings) {
   const today = ymd(new Date());
   const [[o], [rq], [d], [it], profile] = await Promise.all([
     db.select<Opportunity>('opportunities', `select=*&workspace_id=eq.${ws}&id=eq.${enc(id)}`),
-    db.select('requirements', `select=tabs&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`),
+    db.select('requirements', `select=tabs,overview&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`),
     db.select('drafts', `select=fields,review&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`),
     db.select('campaign_items', `select=*&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`),
     profileOf(db, ws),
   ]);
   if (!o || !it) throw new HttpError(404, 'Not in the campaign.');
+  const rqOv: any = rq?.overview || {};
   const reqs = Object.values<any[]>(rq?.tabs || {}).flat();
   const mand = reqs.filter(r => r.mandatory);
   const met = mand.filter(r => r.status === 'met').length, gaps = mand.filter(r => r.status === 'gap').length, open = mand.filter(r => r.status === 'open').length;
@@ -123,13 +124,14 @@ export async function evaluate(db: Db, ws: string, id: string, s?: Settings) {
     { id: 'compliance', label: 'No mandatory requirement is a known gap', pass: rq ? gaps === 0 : null, detail: rq ? `${met} met, ${gaps} gap, ${open} to confirm of ${mand.length} mandatory` : 'Requirements not extracted' },
     { id: 'complete', label: 'No field waiting on information', pass: fields.length ? needs.length === 0 : null, detail: fields.length ? (needs.length ? `${needs.length} need you: ${needs.slice(0, 3).map(f => f.label).join('; ')}` : `${fields.length} fields filled`) : 'Not drafted' },
     { id: 'risk', label: `Red-team risk at or under ${s.max_risk}, no high findings`, pass: review.riskScore == null ? null : review.riskScore <= s.max_risk && high === 0, detail: review.riskScore == null ? 'Not reviewed' : `Risk ${review.riskScore}, ${high} high finding${high === 1 ? '' : 's'}` },
+    { id: 'controlled', label: 'No controlled or export-marked files skipped', pass: rq ? !((rqOv?.controlled || []).length) : null, detail: (rqOv?.controlled || []).length ? `Handle outside CloudGovSI: ${(rqOv.controlled as string[]).slice(0, 2).join('; ')}` : 'None found' },
     { id: 'documents', label: 'Required documents on file in the vault', pass: docGap.length === 0, detail: docGap.length ? `${docGap.length} missing or expired: ${docGap.slice(0, 4).map((x: any) => x.name).join('; ')}${docGap.length > 4 ? '…' : ''}` : `${docs.length} on file` },
     { id: 'reference', label: 'Past performance reference has agreed', pass: refPending ? null : true, detail: refPending ? 'Confirm Jessie Huang agrees before approval' : 'Confirmed' },
     { id: 'integrity', label: 'Package fingerprint recorded', pass: hash ? true : null, detail: hash ? hash.slice(0, 16) + '…' : 'No package yet' },
     { id: 'approval', label: 'Approved by a named person', pass: approvalValid ? true : it.approved_at ? false : null, detail: approvalValid ? `${it.approved_by} at ${new Date(it.approved_at).toLocaleString('en-US', { timeZone: 'America/New_York' })}` : it.approved_at ? 'Package changed after approval: approval void' : 'Waiting' },
     { id: 'submitted', label: 'Submitted on the portal by a person', pass: it.submitted_at ? true : null, detail: it.submitted_at ? `Confirmation ${it.confirmation || '—'}` : 'Waiting' },
   ];
-  const auto = G.slice(0, 10);
+  const auto = G.slice(0, 11);
   const metrics = {
     ...(it.metrics || {}), lane, laneName: LANES[lane], pwin: o.pwin, index: firstWinIndex(o, today).index,
     requirements: reqs.length, mandatory: mand.length, met, gaps, open, compliancePct: mand.length ? Math.round(met / mand.length * 100) : null,
@@ -204,7 +206,7 @@ export async function approve(db: Db, ws: string, id: string, who: string, b: an
   const att = b?.attest || {};
   for (const k of ['reviewed', 'certs', 'reference']) if (att[k] !== true) throw new HttpError(400, 'Tick all three statements before approving.');
   const r = await evaluate(db, ws, id, s);
-  const blocking = r.gates.slice(0, 10).filter(g => g.pass === false || (g.pass === null && g.id !== 'reference'));
+  const blocking = r.gates.slice(0, 11).filter(g => g.pass === false || (g.pass === null && g.id !== 'reference'));
   if (blocking.length) throw new HttpError(409, 'Not ready: ' + blocking.map(g => g.label).join('; '));
   const hash = await packageHash(db, ws, id);
   await db.update('campaign_items', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { status: 'approved', approved_by: who, approved_at: new Date().toISOString(), approved_hash: hash, attestations: { ...att, at: new Date().toISOString(), by: who } });

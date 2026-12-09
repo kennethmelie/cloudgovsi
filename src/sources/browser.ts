@@ -3,11 +3,6 @@ import { Env, HttpError } from '../types';
 
 /** Public pages only. No source needs a sign-in. */
 export const URLS = {
-  samSearch: (naics: string, keywords: string) =>
-    'https://sam.gov/search/?index=opp&page=1&pageSize=100&sort=-modifiedDate' +
-    '&sfm%5Bstatus%5D%5Bis_active%5D=true' +
-    '&sfm%5BserviceClassificationWrapper%5D%5Bnaics%5D%5B0%5D%5Bkey%5D=' + encodeURIComponent(naics) +
-    (keywords ? '&sfm%5BsimpleSearch%5D%5BkeywordRadio%5D=ALL&sfm%5BsimpleSearch%5D%5BkeywordTags%5D%5B0%5D%5Bvalue%5D=' + encodeURIComponent(keywords) : ''),
   njstartOpenBids: 'https://www.njstart.gov/bso/view/search/external/advancedSearchBid.xhtml?openBids=true',
   njstartBid: (docId: string) => `https://www.njstart.gov/bso/external/bidDetail.sdo?docId=${encodeURIComponent(docId)}&external=true&parentUrl=close`,
   publicPurchaseSearch: 'https://www.publicpurchase.com/gems/browse/search',
