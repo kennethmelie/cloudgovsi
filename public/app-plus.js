@@ -10,7 +10,7 @@ const DEC = { go: ['Go', 'var(--green)'], conditional: ['Conditional', 'var(--or
 const KINDS = [['past_performance', 'Past performance'], ['capability', 'Capability statement'], ['resume', 'Resume'], ['proposal', 'Prior proposal'], ['certification', 'Certification'], ['other', 'Other']];
 
 async function download(path, fallbackName) {
-  const r = await fetch('/api/' + path, { headers: { authorization: 'Bearer ' + C.token } });
+  const r = await fetch('/api/' + path, { headers: C.auth() });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
   const name = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || fallbackName;
   const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
@@ -237,7 +237,7 @@ document.addEventListener('submit', async e => {
   const f = $('#docFile').files[0]; if (!f) return;
   const fd = new FormData(); fd.append('file', f); fd.append('kind', $('#docKind').value);
   C.busy($('#docUp'), 'Uploading and reading…', async () => {
-    const r = await fetch('/api/docs', { method: 'POST', headers: { authorization: 'Bearer ' + C.token }, body: fd });
+    const r = await fetch('/api/docs', { method: 'POST', headers: C.auth(), body: fd });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Upload failed');
     await C.load(); $('#docMsg').textContent = `Added. ${j.chars.toLocaleString()} characters of text read.`;
   });

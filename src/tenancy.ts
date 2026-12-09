@@ -7,12 +7,21 @@
 import { Db, enc } from './db';
 import { Env, HttpError } from './types';
 
-export const PLANS: Record<string, { name: string; claudeCalls: number; seats: number; price: string }> = {
-  trial: { name: 'Trial (14 days)', claudeCalls: 150, seats: 3, price: 'Free' },
-  starter: { name: 'Starter', claudeCalls: 1500, seats: 5, price: 'Set by the operator' },
-  pro: { name: 'Pro', claudeCalls: 6000, seats: 20, price: 'Set by the operator' },
-  internal: { name: 'Operator', claudeCalls: 1e9, seats: 100, price: '—' },
+/**
+ * The subscription schedule. Monthly price in USD; annual billing is ten months' price (two months free).
+ * APEX Accelerator clients get 25% off any annual plan; adviser seats (APEX counselor, mentor, CPA) are free and do not count.
+ */
+export const PLANS: Record<string, { name: string; claudeCalls: number; seats: number; price: string; monthly: number | null; annual: number | null; campaignMax: number; sources: string; features: string[] }> = {
+  trial: { name: 'Trial (14 days)', claudeCalls: 150, seats: 3, price: 'Free', monthly: 0, annual: 0, campaignMax: 2, sources: 'Everything in Pro', features: ['Everything in Pro for 14 days', 'No card needed'] },
+  scout: { name: 'Scout', claudeCalls: 300, seats: 1, price: '$29/month or $290/year', monthly: 29, annual: 290, campaignMax: 1, sources: 'SAM.gov, NJSTART and state portals, forecasts, local bid pages, news', features: ['Opportunity search and daily brief', 'Bid scoring (win chance and fit)', 'First Win shortlist', 'Document vault', 'APEX Accelerator workspace', '1 governed submission a day'] },
+  starter: { name: 'Starter', claudeCalls: 1500, seats: 3, price: '$79/month or $790/year', monthly: 79, annual: 790, campaignMax: 3, sources: 'Everything in Scout plus bid emails (BidNet, Public Purchase, IonWave)', features: ['Everything in Scout', 'Requirements extraction and compliance matrix', 'Proposal drafts and package bundles', 'Teaming and subcontracting finder', 'Up to 3 governed submissions a day'] },
+  pro: { name: 'Pro', claudeCalls: 6000, seats: 10, price: '$199/month or $1,990/year', monthly: 199, annual: 1990, campaignMax: 13, sources: 'Everything in Starter', features: ['Everything in Starter', 'Auto campaign, up to 13 governed submissions a day', 'Capture plans, go/no-go and risk review', 'GSA labor-rate benchmarks and contacts', 'API keys and MCP for your own AI tools'] },
+  enterprise: { name: 'Agency', claudeCalls: 20000, seats: 25, price: 'From $499/month', monthly: 499, annual: 4990, campaignMax: 13, sources: 'Everything in Pro', features: ['Everything in Pro', 'For consultants and capture firms running several clients', 'Priority onboarding', 'Invoice billing'] },
+  internal: { name: 'Operator', claudeCalls: 1e9, seats: 100, price: '—', monthly: null, annual: null, campaignMax: 13, sources: 'All', features: [] },
 };
+export const ADVISER_SEATS = 3;
+export const APEX_DISCOUNT = 0.25;
+export const planOf = (plan?: string) => PLANS[plan || ''] || PLANS.trial;
 
 const svc = (env: Env) => new Db(env, 'service');
 const month = () => new Date().toISOString().slice(0, 7);
@@ -49,19 +58,19 @@ export async function secretInfo(env: Env, ws: string) {
 
 /* ---------- the per-workspace environment every request and cron run uses ---------- */
 
-export type TenantEnv = Env & { __ws: string; __calls: { n: number }; __blocked?: string; __kind: string };
+export type TenantEnv = Env & { __ws: string; __calls: { n: number }; __blocked?: string; __kind: string; __plan: string };
 
 export async function tenantEnv(env: Env, ws: string): Promise<TenantEnv> {
   const [w] = await svc(env).select('workspaces', `select=id,kind,plan,status,trial_ends,usage_month,claude_calls&id=eq.${ws}`);
   if (!w) throw new HttpError(404, 'Workspace not found.');
-  const t: TenantEnv = { ...env, __ws: ws, __calls: { n: 0 }, __kind: w.kind };
+  const t: TenantEnv = { ...env, __ws: ws, __calls: { n: 0 }, __kind: w.kind, __plan: w.plan };
   if (w.kind !== 'internal') {
     // A customer workspace uses only its own SAM.gov key, never the operator's.
     t.SAM_API_KEY = (await getSecret(env, ws, 'sam_api_key')) || undefined;
-    const plan = PLANS[w.plan] || PLANS.trial;
+    const plan = planOf(w.plan);
     const used = w.usage_month === month() ? w.claude_calls : 0;
     if (w.status !== 'active') t.__blocked = 'This workspace is suspended. Contact the CloudGovSI operator.';
-    else if (w.plan === 'trial' && w.trial_ends && w.trial_ends < today()) t.__blocked = 'Your free trial has ended. Ask the CloudGovSI operator to move you to a paid plan.';
+    else if (w.plan === 'trial' && w.trial_ends && w.trial_ends < today()) t.__blocked = 'Your free trial has ended. Choose a plan under Workspace & team → Plan.';
     else if (used >= plan.claudeCalls) t.__blocked = `This month's AI allowance (${plan.claudeCalls} actions on ${plan.name}) is used up. It resets on the 1st.`;
   }
   return t;
@@ -115,15 +124,26 @@ export async function addMember(env: Env, ws: string, by: string, b: any) {
   if (!EMAIL.test(email)) throw new HttpError(400, 'Enter a valid email address.');
   const db = svc(env);
   const [w] = await db.select('workspaces', `select=plan,kind&id=eq.${ws}`);
-  const seats = (PLANS[w?.plan] || PLANS.trial).seats;
-  const [members, invites] = await Promise.all([db.select('workspace_members', `select=user_id&workspace_id=eq.${ws}`), db.select('workspace_invites', `select=email&workspace_id=eq.${ws}`)]);
-  if (members.length + invites.length >= seats && w?.kind !== 'internal') throw new HttpError(402, `Your plan has ${seats} seats.`);
-  await db.upsert('workspace_invites', { email, workspace_id: ws, role, label: String(b.label || '').slice(0, 80) || null }, 'email,workspace_id');
+  const seats = planOf(w?.plan).seats;
+  // An adviser (APEX counselor, mentor, accountant) gets a free read-only seat; it does not count against the plan.
+  const adviser = !!b.adviser;
+  const [members, invites] = await Promise.all([db.select('workspace_members', `select=user_id,adviser&workspace_id=eq.${ws}`), db.select('workspace_invites', `select=email,adviser&workspace_id=eq.${ws}`)]);
+  const paid = members.filter((m: any) => !m.adviser).length + invites.filter((i: any) => !i.adviser).length;
+  const advisers = members.filter((m: any) => m.adviser).length + invites.filter((i: any) => i.adviser).length;
+  if (w?.kind !== 'internal') {
+    if (adviser && advisers >= ADVISER_SEATS) throw new HttpError(402, `Up to ${ADVISER_SEATS} free adviser seats per workspace.`);
+    if (!adviser && paid >= seats) throw new HttpError(402, `Your plan has ${seats} seat${seats === 1 ? '' : 's'}. Add an adviser as a free adviser seat, or move up a plan.`);
+  }
+  const finalRole = adviser ? 'viewer' : role;
+  await db.upsert('workspace_invites', { email, workspace_id: ws, role: finalRole, adviser, label: String(b.label || (adviser ? 'Adviser' : '')).slice(0, 80) || null }, 'email,workspace_id');
   // Someone who already has a CloudGovSI login joins at once; others join the first time they sign in.
   const u = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?filter=${enc(email)}`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY!, authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY } }).then(r => r.json()).catch(() => ({})) as any;
   const hit = (u.users || []).find((x: any) => String(x.email).toLowerCase() === email);
-  if (hit) await db.upsert('workspace_members', { workspace_id: ws, user_id: hit.id, role }, 'workspace_id,user_id');
-  await db.audit(ws, 'member', `${email} added as ${role}${b.label ? ' (' + String(b.label).slice(0, 40) + ')' : ''} by ${by}`);
+  if (hit) {
+    await db.upsert('workspace_members', { workspace_id: ws, user_id: hit.id, role: finalRole, adviser }, 'workspace_id,user_id');
+    await db.call(`/workspace_invites?workspace_id=eq.${ws}&email=eq.${enc(email)}`, { method: 'DELETE' });
+  }
+  await db.audit(ws, 'member', `${email} added as ${adviser ? 'adviser (free seat)' : finalRole}${b.label ? ' (' + String(b.label).slice(0, 40) + ')' : ''} by ${by}`);
   return { ok: true, joined: !!hit };
 }
 
@@ -144,16 +164,45 @@ export async function removeMember(env: Env, ws: string, by: string, email: stri
 
 export async function listMembers(env: Env, ws: string) {
   const db = svc(env);
-  const [members, invites] = await Promise.all([db.select('workspace_members', `select=user_id,role,created_at&workspace_id=eq.${ws}`), db.select('workspace_invites', `select=email,role,label,created_at&workspace_id=eq.${ws}`)]);
+  const [members, invites] = await Promise.all([db.select('workspace_members', `select=user_id,role,adviser,created_at&workspace_id=eq.${ws}`), db.select('workspace_invites', `select=email,role,label,adviser,created_at&workspace_id=eq.${ws}`)]);
   return { members, invites };
 }
 
 export async function planInfo(env: Env, ws: string) {
-  const [w] = await svc(env).select('workspaces', `select=name,kind,plan,status,trial_ends,usage_month,claude_calls,inbound_token&id=eq.${ws}`);
-  const plan = PLANS[w.plan] || PLANS.trial;
+  const [w] = await svc(env).select('workspaces', `select=name,kind,plan,status,trial_ends,usage_month,claude_calls,inbound_token,apex_client,plan_requested&id=eq.${ws}`);
+  const plan = planOf(w.plan);
   const used = w.usage_month === month() ? w.claude_calls : 0;
   const inbound = env.INBOUND_ADDRESS ? (w.kind === 'internal' ? env.INBOUND_ADDRESS : env.INBOUND_ADDRESS.replace('@', `+${w.inbound_token}@`)) : '';
-  return { name: w.name, kind: w.kind, plan: w.plan, planName: plan.name, status: w.status, trialEnds: w.trial_ends, used, allowance: w.kind === 'internal' ? null : plan.claudeCalls, seats: plan.seats, inbound, secrets: await secretInfo(env, ws) };
+  return { name: w.name, kind: w.kind, plan: w.plan, planName: plan.name, status: w.status, trialEnds: w.trial_ends, used, allowance: w.kind === 'internal' ? null : plan.claudeCalls, seats: plan.seats, campaignMax: plan.campaignMax, price: plan.price, advisers: ADVISER_SEATS, apexClient: !!w.apex_client, requested: w.plan_requested || null, inbound, secrets: await secretInfo(env, ws) };
+}
+
+/** An owner picks a plan; the operator confirms it (billing is invoiced until card checkout is switched on). */
+export async function requestPlan(env: Env, ws: string, by: string, b: any) {
+  const plan = String(b.plan || '');
+  if (!['scout', 'starter', 'pro', 'enterprise'].includes(plan)) throw new HttpError(400, 'Choose Scout, Starter, Pro or Agency.');
+  const billing = b.billing === 'monthly' ? 'monthly' : 'annual';
+  const p: any = { plan_requested: plan, plan_billing: billing, plan_requested_at: new Date().toISOString() };
+  if (typeof b.apexClient === 'boolean') p.apex_client = b.apexClient;
+  await svc(env).update('workspaces', `id=eq.${ws}`, p);
+  await svc(env).audit(ws, 'plan', `${by} asked for ${PLANS[plan].name} (${billing})${p.apex_client ? ', APEX client' : ''}`);
+  return { ok: true, quote: quote(plan, billing, !!p.apex_client) };
+}
+
+/** Price for a plan: annual is ten months' price; APEX Accelerator clients get 25% off annual. */
+export function quote(plan: string, billing: 'monthly' | 'annual', apex: boolean) {
+  const p = PLANS[plan];
+  if (!p || p.monthly == null) return null;
+  const list = billing === 'annual' ? p.annual! : p.monthly;
+  const off = apex && billing === 'annual' ? list - Math.round(list * (1 - APEX_DISCOUNT)) : 0;
+  return { plan: p.name, billing, list, discount: off, total: list - off, per: billing === 'annual' ? 'year' : 'month' };
+}
+
+/** The public price list (for the pricing page; no sign-in). */
+export function priceList() {
+  return ['scout', 'starter', 'pro', 'enterprise'].map(id => {
+    const p = PLANS[id];
+    return { id, name: p.name, monthly: p.monthly, annual: p.annual, apexAnnual: p.annual ? Math.round(p.annual * (1 - APEX_DISCOUNT)) : null, aiActions: p.claudeCalls, seats: p.seats, advisers: ADVISER_SEATS, campaignMax: p.campaignMax, sources: p.sources, features: p.features };
+  });
 }
 
 /* ---------- operator console: counts only, never a tenant's content ---------- */
@@ -169,7 +218,8 @@ export async function tenants(env: Env) {
 
 export async function setTenant(env: Env, id: string, by: string, b: any) {
   const p: any = {};
-  if (b.plan && PLANS[b.plan] && b.plan !== 'internal') p.plan = b.plan;
+  if (b.plan && PLANS[b.plan] && b.plan !== 'internal') { p.plan = b.plan; p.plan_requested = null; }
+  if (typeof b.apex_client === 'boolean') p.apex_client = b.apex_client;
   if (['active', 'suspended'].includes(b.status)) p.status = b.status;
   if (/^\d{4}-\d{2}-\d{2}$/.test(b.trial_ends || '')) p.trial_ends = b.trial_ends;
   if (!Object.keys(p).length) throw new HttpError(400, 'Nothing to change.');

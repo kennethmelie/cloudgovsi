@@ -5,10 +5,11 @@ import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteLis
 import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
-import { addMember, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
+import { addMember, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, listWatch, readWatch, removeWatch } from './watch';
 import { contacts, laborRates } from './intel';
+import { apexState, awardReport, counselorBrief, deleteEngagement, logEngagement, markReported, saveRelationship, updateEngagement } from './apex';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
@@ -43,6 +44,8 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     return json(await k.db.select('opportunities', `select=${OPP_COLS}&workspace_id=eq.${k.ws}&pwin=gte.${min}&order=pwin.desc.nullslast&limit=500`));
   }
 
+  // Public price list for the pricing page (no sign-in).
+  if (url.pathname === '/api/pricing' && req.method === 'GET') return json({ plans: priceList(), apexDiscount: 25, trialDays: 14 });
   const me = await requireUser(req, env);
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
   // Before a workspace exists: who am I, which workspaces can I open, start a new one.
@@ -181,11 +184,24 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'GET packagedocs': { const [o] = await db.select<Opportunity>('opportunities', `select=*&${f}&id=eq.${enc(id)}`); if (!o) throw new HttpError(404, 'Bid not found.'); return json(await packageDocs(db, ws, o)); }
     case 'GET rates': return json(await laborRates(String(url.searchParams.get('q') || ''), { small: url.searchParams.get('small') === '1', minYears: Number(url.searchParams.get('years')) || 0 }));
     case 'GET contacts': return json(await contacts(db, ws));
+    case 'GET apex': return json(await apexState(db, ws));
+    case 'PUT apex': return json(await saveRelationship(db, ws, me.email, body));
+    case 'POST apex': return json(await logEngagement(db, ws, me.email, body));
+    case 'PATCH apex': return json(await updateEngagement(db, ws, id, body));
+    case 'DELETE apex': return json(await deleteEngagement(db, ws, id));
+    case 'GET apexbrief': return counselorBrief(db, ws);
+    case 'GET apexreport': return awardReport(db, ws);
+    case 'POST apexreported': return json(await markReported(db, ws, me.email));
     case 'GET watch': return json(await listWatch(db, ws));
     case 'POST watch': return json(await addWatch(db, ws, me.email, body));
     case 'DELETE watch': return json(await removeWatch(db, ws, id));
     case 'POST watchread': { const [p] = await db.select('watch_pages', `select=*&${f}&id=eq.${Number(id)}`); if (!p) throw new HttpError(404, 'Not found.'); return json(await readWatch(env, db, ws, p)); }
-    case 'GET plan': return json({ ...(await planInfo(env, ws)), role: pick.role });
+    case 'GET plan': return json({ ...(await planInfo(env, ws)), role: pick.role, prices: priceList() });
+    case 'POST subscription': {
+      if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can choose the plan.');
+      return json(await requestPlan(env, ws, me.email, body));
+    }
+    case 'GET quote': return json(quote(String(url.searchParams.get('plan') || ''), url.searchParams.get('billing') === 'monthly' ? 'monthly' : 'annual', url.searchParams.get('apex') === '1'));
     case 'PUT secret': {
       if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can change keys.');
       const name = String(body.name || ''); const value = String(body.value || '').trim();
@@ -206,10 +222,10 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'DELETE members': { if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can remove people.'); return json(await removeMember(env, ws, me.email, id)); }
     case 'POST reconcile': return json(await reconcileProfile(env, db, ws, body.apply !== false));
     case 'GET campaign': return json(await campaignState(db, ws));
-    case 'PUT campaign': return json(await saveSettings(db, ws, body, me.email));
+    case 'PUT campaign': return json(await saveSettings(db, ws, body, me.email, planOf((env as TenantEnv).__plan).campaignMax));
     case 'POST campaign': {
       const a = String(body.action || '');
-      if (a === 'run') { const plan = await planDay(db, ws, true); const work = await workQueue(env, db, ws, Math.min(6, Math.max(1, Number(body.max) || 3))); return json({ plan, work }); }
+      if (a === 'run') { const plan = await planDay(db, ws, true, planOf((env as TenantEnv).__plan).campaignMax); const work = await workQueue(env, db, ws, Math.min(6, Math.max(1, Number(body.max) || 3))); return json({ plan, work }); }
       if (a === 'work') return json(await workQueue(env, db, ws, Math.min(6, Math.max(1, Number(body.max) || 3))));
       const oid = String(body.id || '');
       if (a === 'evaluate') return json(await evaluate(db, ws, oid));

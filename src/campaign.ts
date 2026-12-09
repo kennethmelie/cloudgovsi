@@ -14,6 +14,7 @@ import { draft, extractRequirements, profileOf } from './pipeline';
 import { Env, HttpError, Opportunity } from './types';
 import { packageDocs } from './vault';
 import { notify, settingsOf as alertSettings } from './notify';
+import { planOf } from './tenancy';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
@@ -29,11 +30,11 @@ export async function settingsOf(db: Db, ws: string): Promise<Settings> {
   return { ...DEFAULTS, ...(r || {}) };
 }
 
-export async function saveSettings(db: Db, ws: string, b: any, who: string) {
+export async function saveSettings(db: Db, ws: string, b: any, who: string, cap = 13) {
   const cur = await settingsOf(db, ws);
   const p: any = {};
   if (typeof b.enabled === 'boolean') p.enabled = b.enabled;
-  if (b.daily_target !== undefined) p.daily_target = Math.min(13, Math.max(1, Math.round(Number(b.daily_target) || 1)));
+  if (b.daily_target !== undefined) p.daily_target = Math.min(cap, Math.max(1, Math.round(Number(b.daily_target) || 1)));
   if (b.min_pwin !== undefined) p.min_pwin = Math.min(100, Math.max(0, Math.round(Number(b.min_pwin) || 0)));
   if (b.min_days_left !== undefined) p.min_days_left = Math.min(30, Math.max(1, Math.round(Number(b.min_days_left) || 1)));
   if (b.max_risk !== undefined) p.max_risk = Math.min(100, Math.max(0, Math.round(Number(b.max_risk) || 0)));
@@ -48,8 +49,10 @@ export async function saveSettings(db: Db, ws: string, b: any, who: string) {
 
 /* ---------- 1. plan: choose today's bids ---------- */
 
-export async function planDay(db: Db, ws: string, force = false) {
+export async function planDay(db: Db, ws: string, force = false, cap = 13) {
   const s = await settingsOf(db, ws);
+  // The plan caps submissions a day (Scout 1, Starter 3, Pro and Agency 13).
+  s.daily_target = Math.min(s.daily_target, cap);
   if (!s.enabled && !force) return { queued: 0, target: s.daily_target, note: 'Campaign is paused.' };
   const today = ymd(new Date());
   const [opps, items] = await Promise.all([
@@ -307,7 +310,7 @@ export async function campaignDaily(env: Env, db: Db, ws: string) {
   const today = ymd(new Date());
   const live = await db.select('campaign_items', `select=opportunity_id&workspace_id=eq.${ws}&status=in.(queued,packaged,needs_input,blocked,ready,approved,failed)`);
   for (const x of live) await evaluate(db, ws, x.opportunity_id, s).catch(() => {});
-  const p = await planDay(db, ws);
+  const p = await planDay(db, ws, false, planOf((env as any).__plan || 'internal').campaignMax);
   const st = await campaignState(db, ws);
   return `Campaign: ${p.queued} queued for ${today} (target ${s.daily_target}${p.shortfall ? `, short ${p.shortfall}` : ''}); ${st.metrics.funnel.ready} ready for approval, ${st.metrics.funnel.approved} approved awaiting your submit, ${st.metrics.funnel.needsInput} need your input`;
 }

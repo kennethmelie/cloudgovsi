@@ -15,7 +15,7 @@ const mark = p => p === true ? '<span class="cg ok" aria-label="Pass">✓</span>
 const secs = s => s == null ? '—' : s < 90 ? s + 's' : Math.round(s / 60) + ' min';
 
 async function download(path, name) {
-  const r = await fetch('/api/' + path, { headers: { authorization: 'Bearer ' + C.token } });
+  const r = await fetch('/api/' + path, { headers: C.auth() });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
   const fn = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || name;
   const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);

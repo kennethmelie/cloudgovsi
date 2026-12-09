@@ -20,6 +20,8 @@ function sourceForDomain(domain: string): EmailSource | undefined {
   if (domain === 'ionwave.net' || domain.endsWith('.ionwave.net')) return 'IonWave';
   // BidNet Direct (Jersey City and many NJ towns, schools and authorities) sends its bid alerts from these domains.
   if (/(^|\.)(bidnetdirect\.com|bidnet\.com|mdfcommerce\.com)$/.test(domain)) return 'Other';
+  // APEX Accelerator bid-match notices (NJIT and many centers send them through eCenterDirect).
+  if (/(^|\.)(ecenterdirect\.com|njit\.edu)$/.test(domain)) return 'Other';
   return undefined;
 }
 

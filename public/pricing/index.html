@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CloudGovSI pricing</title>
+<meta name="description" content="CloudGovSI plans from $29 a month: Scout, Starter, Pro and Agency. 14-day free trial, free adviser seats for your APEX Accelerator counselor, 25% off yearly plans for APEX clients.">
+<link rel="canonical" href="https://cloudgovsi.com/pricing/">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a price list for small government contractors
+   IDEA a federal price schedule: plain columns, exact figures, nothing hidden
+   PICTURE the four plan columns with live yearly/monthly and APEX prices
+   COLOUR the landing page's plum ground, pink-violet accent on the picked plan, green ticks
+   TYPE Inter Tight display + Inter text + JetBrains Mono figures
+   LAYOUT title and toggles across the top, four plan columns beneath; comparison and questions below; phone stacks */
+.phero{padding:56px 0 18px;text-align:center}
+.phero h1{font:700 clamp(34px,5vw,52px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+.phero p{color:var(--mute);max-width:720px;margin:0 auto 18px}
+.toggles{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:0 0 26px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:4px;background:var(--card)}
+.seg button{border:0;background:none;color:var(--mute);font:600 15px Inter,sans-serif;padding:8px 16px;border-radius:999px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--grad);color:#fff}
+.apexchk{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:8px 16px;background:var(--card);font-size:15px;cursor:pointer;min-height:48px}
+.apexchk input{width:18px;height:18px;accent-color:var(--pink)}
+.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+@media(max-width:1000px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.plans{grid-template-columns:1fr}}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 20px;display:flex;flex-direction:column;gap:10px}
+.plan.pop{border-color:transparent;background:linear-gradient(var(--card),var(--card)) padding-box,var(--grad) border-box;border:2px solid transparent}
+.plan h2{font:700 22px "Inter Tight",Inter,sans-serif;margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.plan .tag{font:600 12px var(--mono);background:var(--grad);color:#fff;border-radius:999px;padding:3px 10px}
+.plan .who{color:var(--mute);font-size:15px;margin:0}
+.price{font:700 40px/1 var(--mono);letter-spacing:-.03em}
+.price small{font:500 15px Inter,sans-serif;color:var(--mute);letter-spacing:0}
+.price s{font:500 16px var(--mono);color:var(--mute);margin-left:6px}
+.sub{font:500 13px var(--mono);color:var(--mute);min-height:18px}
+.plan ul{list-style:none;padding:0;margin:4px 0 8px;display:grid;gap:7px;font-size:15px}
+.plan li{display:grid;grid-template-columns:18px 1fr;gap:8px}
+.plan li::before{content:"✓";color:var(--green);font-weight:700}
+.plan .btn{margin-top:auto;justify-content:center}
+.lim{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+.lim b{font:600 15px var(--mono)}
+.lim span{color:var(--mute);display:block;font-size:12px}
+.trial{background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:46px}
+.trial p{margin:0;color:var(--mute)}
+.sect{margin:0 0 50px}
+.sect h2{font:700 clamp(26px,3.4vw,34px)/1.1 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
+.sect>p{color:var(--mute);max-width:760px;margin:0 0 16px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table.cmp{width:100%;border-collapse:collapse;font-size:15px;min-width:560px}
+.cmp th,.cmp td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp th{font:600 13px var(--mono);color:var(--mute);background:var(--card)}
+.cmp tr.us td{background:#ff2e9314}
+.cmp td.n{font-family:var(--mono);white-space:nowrap}
+.apexband{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px;align-items:center}
+@media(max-width:800px){.apexband{grid-template-columns:1fr}}
+.apexband .fig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.apexband .fig div{border:1px solid var(--line);border-radius:12px;padding:12px}
+.apexband .fig b{font:700 26px var(--mono);display:block}
+.apexband .fig span{color:var(--mute);font-size:13px}
+.qa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:800px){.qa{grid-template-columns:1fr}}
+.qa div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.qa h3{margin:0 0 6px;font-size:17px}
+.qa p{margin:0;color:var(--mute);font-size:15px}
+.src{font-size:13px;color:var(--mute)}
+
+:root{color-scheme:dark;--bg:#0d0510;--card:#170b1c;--card2:#1e1024;--ink:#f7f1fa;--mute:#bba9c8;--line:#35203d;--pink:#ff2e93;--violet:#a93cff;--grad:linear-gradient(90deg,#ff2e93,#c03cf0 55%,#a93cff);--green:#2fd27a;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:100px;background:var(--bg)}
+body{margin:0;background:radial-gradient(1100px 760px at 8% -4%,#4a1240 0%,#2a0b28 34%,transparent 70%),radial-gradient(900px 600px at 100% 30%,#1f0b33 0%,transparent 65%),var(--bg);background-repeat:no-repeat;color:var(--ink);font:17px/1.6 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(3.5vw,16px,env(safe-area-inset-left,0px));padding-right:max(3.5vw,16px,env(safe-area-inset-right,0px))}
+.brand{height:var(--bh,30px);width:auto;display:block}.brand:not(.dk){display:none}
+
+.news{background:var(--grad);color:#fff;font-size:15px;text-align:center;padding:9px 48px;position:relative;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 9px)}
+.news a{font-weight:700;text-underline-offset:3px}
+.news button{position:absolute;right:12px;bottom:4px;background:none;border:0;color:#fff;font-size:22px;line-height:1;width:36px;height:36px;cursor:pointer}
+
+header.nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:20;margin:12px auto 0}
+.navcard{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px;background:#140818e6;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px;padding:12px 14px 12px 20px}
+.navcard nav{display:flex;justify-content:center;gap:28px;font-size:16px}
+.navcard nav a{text-decoration:none;color:var(--mute)}
+.navcard nav a:hover{color:var(--ink)}
+.acts{display:flex;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border-radius:12px;font:600 16px Inter,system-ui,sans-serif;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--card2);white-space:nowrap;cursor:pointer}
+.btn:hover{border-color:#5a3a66}
+.btn.pri{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 10px 34px -8px #ff2e93aa}
+.btn.lg{min-height:56px;font-size:18px;padding:0 26px;border-radius:14px}
+.btn .ar{font-size:15px}
+.btn.inv{background:#fff;color:#2a0b28;border-color:#fff}
+
+.eyebrow{display:inline-flex;align-items:center;gap:8px;color:#ff6fb5;font:500 14px var(--mono);margin:0 0 14px}
+.eyebrow::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--grad)}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;letter-spacing:-.035em;margin:0}
+h1{font-size:clamp(44px,7vw,82px);line-height:1.02}
+h1 span,.gt{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1 span{display:block}
+h2{font-size:clamp(34px,4.4vw,52px);line-height:1.06}
+.lede{font-size:clamp(18px,1.6vw,21px);color:var(--mute);max-width:820px;margin:26px auto 32px}
+.hero{text-align:center;padding-top:72px;padding-bottom:46px}
+.hero .cta{display:flex;justify-content:center;flex-wrap:wrap;gap:14px}
+.hero small{display:block;margin-top:20px;color:var(--mute);font:14px var(--mono)}
+.hero small::before{content:"✓";display:inline-grid;place-items:center;vertical-align:middle;margin-right:10px;width:24px;height:24px;border-radius:50%;background:#2fd27a26;color:var(--green);font-size:13px}
+.hero small a{text-underline-offset:4px}
+
+.panel{background:linear-gradient(135deg,#2b0b29,#170a20 60%,#120818);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,4vw,56px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,56px);align-items:center;box-shadow:0 30px 80px -30px #ff2e9340}
+.dial svg{width:100%;max-width:460px;display:block;margin:0 auto}
+.dial p{text-align:center;color:var(--mute);font-size:15px;margin:6px 0 0}
+.queue{background:#0f0613;border:1px solid var(--line);border-radius:14px;padding:20px}
+.qh{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.qh b{font-weight:700;font-size:19px}
+.tag{border:1px solid var(--line);border-radius:8px;padding:3px 10px;font:13px var(--mono);color:var(--mute)}
+.opp{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:10px}
+.opp .t{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.opp h4{margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em}
+.match{flex:none;font:600 13px var(--mono);border-radius:999px;padding:4px 10px;white-space:nowrap;background:#2fd27a1f;color:var(--green)}
+.match.low{background:#ff2e9322;color:#ff7ab8}
+.opp .w{color:var(--mute);font-size:15px;margin:2px 0 6px}
+.opp p{margin:0 0 10px;font-size:15px;color:#e3d6ea}
+.opp .b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.opp .b span{font-size:14px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:#120816}
+.opp .b span.go{background:var(--grad);border-color:transparent;color:#fff}
+.opp .b u{margin-left:auto;font-size:14px;color:var(--mute);text-underline-offset:3px}
+
+.srcrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 28px;padding:38px 0 10px;align-items:center}
+.srcrow small{color:var(--mute);font:13px var(--mono);white-space:nowrap}
+.srcrow ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+.srcrow li{font:14px var(--mono);color:#d9c9e4;border:1px solid var(--line);background:#150a19;border-radius:8px;padding:6px 12px}
+
+section{padding:96px 0 0}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px 64px;align-items:end}
+.split p{color:var(--mute);margin:0 0 22px}
+.band{background:linear-gradient(135deg,#1c0a22,#12071a);border:1px solid var(--line);color:#fff;border-radius:20px;padding:clamp(28px,4.5vw,56px);margin-top:56px}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+.nums div{border-top:1px solid var(--line);padding-top:18px}
+.nums b{display:block;white-space:nowrap;font:700 clamp(46px,5vw,70px)/1 "Inter Tight",Inter,sans-serif;letter-spacing:-.04em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content}
+.nums span{display:block;margin-top:14px;color:var(--mute);font-size:17px;line-height:1.4}
+.band .note{color:#8f7d9c;font:13px var(--mono);margin:34px 0 0}
+
+.steps{display:grid;gap:18px;margin-top:44px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,3.4vw,40px);display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:28px 56px;align-items:center}
+.step.flip .txt{order:2}
+.step .n{font:600 15px var(--mono);color:#ff6fb5}
+.step h3{font-size:clamp(28px,3vw,38px);line-height:1.12;margin:10px 0 14px}
+.step .txt p{color:var(--mute);margin:0 0 22px}
+.mock{background:#0c040f;border:1px solid var(--line);border-radius:14px;padding:16px;font-size:14px}
+.mock .mh{font-weight:700;font-size:16px;margin-bottom:4px}
+.mock .ms{color:var(--mute);font:12px var(--mono);margin-bottom:12px}
+.mrow{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.mrow small{color:var(--mute);font:12px var(--mono);grid-column:1}
+.chip{font:600 12px var(--mono);border-radius:6px;padding:3px 8px;white-space:nowrap}
+.c-met{background:#2fd27a1f;color:var(--green)}
+.c-gap{background:#ff2e9322;color:#ff7ab8}
+.c-ask{background:#ffb02e1f;color:#ffc56b}
+.tabsm{display:flex;gap:14px;border-bottom:1px solid var(--line);margin-bottom:10px;overflow-x:auto;font:12px var(--mono)}
+.tabsm span{padding:6px 0;white-space:nowrap;color:var(--mute)}
+.tabsm span.on{color:#ff6fb5;border-bottom:2px solid var(--pink);font-weight:600}
+.fld{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;color:#e3d6ea}
+.fld b{font-size:13px;display:block;margin-bottom:4px;color:var(--ink)}
+.fld.ask{border-color:#8a5a20}
+.fld i{font-style:normal;color:#ffc56b;font-size:13px;display:block}
+.mbtn{display:inline-block;margin-top:10px;background:var(--grad);color:#fff;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600}
+
+.who .tabs{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:5px;margin:36px 0 14px}
+.who .tabs button{font:600 16px Inter,system-ui,sans-serif;background:transparent;border:0;border-radius:9px;padding:10px 16px;color:var(--mute);cursor:pointer;min-height:44px}
+.who .tabs button[aria-selected=true]{background:var(--grad);color:#fff}
+.whocard{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,3.4vw,40px)}
+.whocard h3{font-size:clamp(28px,3vw,36px);line-height:1.15;max-width:640px}
+.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:30px}
+.cols3 p{border-top:1px solid var(--line);padding-top:18px;margin:0;color:var(--mute)}
+
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:44px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px 28px}
+.card h3{font-size:20px;letter-spacing:-.02em;margin:0 0 8px;display:flex;gap:10px;align-items:center}
+.card h3::before{content:"✓";flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#2fd27a26;color:var(--green);font:600 13px Inter,sans-serif}
+.card p{margin:0;color:var(--mute)}
+
+.facts{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,3.4vw,40px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 56px;margin-top:44px}
+.facts p{color:var(--mute);margin:0}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 24px;margin:0;font-size:16px}
+dt{color:var(--mute);font:14px var(--mono);padding-top:2px}dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+
+.faq{display:grid;grid-template-columns:minmax(0,.55fr) minmax(0,1fr);gap:28px 56px;align-items:start}
+.qs{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 28px}
+details{border-bottom:1px solid var(--line)}details:last-child{border-bottom:0}
+summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:16px;padding:22px 0;font-size:19px;font-weight:500}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:24px;line-height:1;color:#ff6fb5}
+details[open] summary::after{content:"−"}
+details p{margin:0 0 22px;color:var(--mute)}
+
+.close{margin:96px auto 0}
+.closeband{background:linear-gradient(120deg,#ff2e93,#c03cf0 55%,#7b2cff);color:#fff;border-radius:20px;padding:clamp(28px,5vw,64px) clamp(24px,5vw,56px);display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;box-shadow:0 30px 80px -30px #ff2e93aa}
+.closeband h2{font-size:clamp(34px,4.4vw,52px);max-width:560px}
+footer{background:#08030a;border-top:1px solid var(--line);margin-top:96px;padding:56px 0 calc(28px + env(safe-area-inset-bottom,0px))}
+.fgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.25fr);gap:32px}
+.fgrid p{color:var(--mute);font-size:16px;max-width:320px}
+.fgrid b{display:block;font:600 13px var(--mono);color:#ff6fb5;margin-bottom:14px;text-transform:uppercase;letter-spacing:.06em}
+.fgrid a{display:block;text-decoration:none;color:var(--mute);margin:0 0 10px;font-size:16px;overflow-wrap:anywhere}
+.fgrid a:hover{color:var(--ink)}
+.legal{border-top:1px solid var(--line);margin-top:36px;padding-top:22px;color:#8f7d9c;font:13px var(--mono)}
+
+@media(max-width:960px){.navcard nav{display:none}.navcard{grid-template-columns:auto 1fr}.acts{justify-content:flex-end}.panel,.split,.step,.faq,.facts{grid-template-columns:1fr}.step.flip .txt{order:0}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){body{font-size:16px}.acts .btn:not(.pri){display:none}.btn .ln{display:none}.hero{padding-top:44px;padding-bottom:30px}.srcrow{grid-template-columns:1fr}.cols3,.cards{grid-template-columns:1fr}.nums{gap:22px}.news{font-size:14px;text-align:left;padding-left:16px}.dial svg{max-width:320px}section{padding-top:72px}.fgrid{grid-template-columns:1fr}.hero small{font-size:13px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="nav wrap"><div class="navcard">
+  <a href="/" aria-label="CloudGovSI home"><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"></a>
+  <nav aria-label="Main"><a href="/#how">How it works</a><a href="/#sources">Sources</a><a href="/#who">Who it's for</a><a href="/pricing/" aria-current="page">Pricing</a><a href="/#security">Security</a><a href="#faq">Questions</a></nav>
+  <div class="acts"><a class="btn" href="/app/">Sign in</a><a class="btn pri" href="/app/">Start <span class="ln">free trial</span> <span class="ar">↗</span></a></div>
+</div></header>
+<main class="wrap">
+<div class="phero">
+  <h1>Plans from $29 a month</h1>
+  <p>Every plan reads SAM.gov, NJSTART, state portals, agency forecasts and local bid pages, scores each bid for you as prime, and keeps your data private to your company. Pay for seats and AI actions, not for data.</p>
+  <div class="toggles">
+    <div class="seg" role="group" aria-label="Billing"><button type="button" data-bill="annual" aria-pressed="true">Yearly · 2 months free</button><button type="button" data-bill="monthly" aria-pressed="false">Monthly</button></div>
+    <label class="apexchk"><input type="checkbox" id="apex"> APEX Accelerator client: 25% off yearly</label>
+  </div>
+</div>
+<div class="plans" id="plans"></div>
+<div class="trial"><div><b>14-day free trial with everything in Pro.</b><p>No card. Three seats, 150 AI actions, two governed submissions a day. Your workspace and data stay yours when you pick a plan.</p></div><a class="btn pri" href="/app/">Start free trial <span class="ar">↗</span></a></div>
+
+<section class="sect"><h2>What other tools charge</h2>
+<p>Published list prices for the tools small contractors compare us with. CloudGovSI Starter adds the compliance matrix, proposal drafts and package bundles at $790 a year for three seats.</p>
+<div class="tw"><table class="cmp"><thead><tr><th>Tool</th><th>Entry price</th><th>Seats at entry</th><th>Next tier</th></tr></thead><tbody>
+<tr class="us"><td><b>CloudGovSI Scout</b></td><td class="n">$290/year</td><td>1 + 3 free advisers</td><td class="n">Starter $790/year, 3 seats</td></tr>
+<tr><td>HigherGov Starter</td><td class="n">$500/year</td><td>1</td><td class="n">Standard $2,500/year, 10 seats</td></tr>
+<tr><td>GovTribe</td><td class="n">$1,900/seat/year</td><td>1</td><td class="n">Pro $2,100/seat/year</td></tr>
+<tr><td>BidPrime</td><td class="n">$4,600–$9,500/year</td><td>Varies</td><td>By plan</td></tr>
+<tr><td>Deltek GovWin IQ</td><td>By quote</td><td>By quote</td><td>By quote</td></tr>
+</tbody></table></div>
+<p class="src">Sources, checked December 2026: <a href="https://highergov.com/pricing/">HigherGov pricing</a>, <a href="https://govtribe.com/pricing">GovTribe pricing</a>, <a href="https://govcontractfinder.com/tools/government-contracting-software-pricing-guide">Gov Contract Finder pricing guide</a> (BidPrime, GovWin IQ). Prices change; check each vendor.</p></section>
+
+<section class="sect apexband">
+  <div><h2>Built to work with your APEX Accelerator</h2>
+  <p style="color:var(--mute)">APEX Accelerators are the DoD's free counseling centers for companies selling to government. CloudGovSI keeps your side of that relationship: a readiness check against the program's goals (registrations, certifications, foreign ownership review, NIST 800-171 and CMMC, critical technology areas), a log of every session, a one-page brief for your counselor and the award report centers ask for. Your counselor gets a free read-only seat on every plan.</p>
+  <p class="src">Figures for April 2024 to March 2025, from the <a href="https://business.defense.gov/Engage/News/Article/4354154/apex-accelerators-release-program-impact-data-highlighting-strategic-progress/">DoD Office of Small Business Programs</a>. CloudGovSI is independent and is not endorsed by APEX Accelerators or DoD.</p></div>
+  <div class="fig"><div><b>92</b><span>centers</span></div><div><b>26,232</b><span>new clients</span></div><div><b>549,519</b><span>contracts and subcontracts</span></div><div><b>$64.9B</b><span>won by clients</span></div></div>
+</section>
+
+<section class="sect" id="faq"><h2>Questions</h2><div class="qa">
+<div><h3>What is an AI action?</h3><p>One piece of work Claude does for you: scoring a bid, reading a solicitation into requirements, drafting a section, a go/no-go review. Searching, alerts and the board don't use actions. The count resets on the 1st.</p></div>
+<div><h3>What happens if I run out?</h3><p>Search, alerts, the board and your documents keep working. New AI work waits until the 1st, or until you move up a plan.</p></div>
+<div><h3>How do I pay?</h3><p>Pick a plan in Workspace &amp; team. We confirm it and send an invoice for monthly or yearly billing. Card checkout is coming.</p></div>
+<div><h3>How does the APEX discount work?</h3><p>If you are a client of any APEX Accelerator, tick the box when you choose a yearly plan. We may ask for your center's name.</p></div>
+<div><h3>Who can see my data?</h3><p>Only the people you add to your workspace. Each company's bids, drafts and documents are walled off in the database itself. The platform operator sees usage counts, never your content.</p></div>
+<div><h3>Do you submit bids for me?</h3><p>No. CloudGovSI prepares and checks the package; a person on your team approves it and presses submit on the portal.</p></div>
+<div><h3>What is a governed submission?</h3><p>A package the auto campaign prepares and checks against 11 gates (eligibility, deadline, compliance, documents, controlled information and more) before it reaches you for approval.</p></div>
+<div><h3>Can a consultant run several clients?</h3><p>Yes, on the Agency plan: one login, a separate walled-off workspace per client.</p></div>
+</div></section>
+</main>
+<footer><div class="wrap">
+  <div class="fgrid">
+    <div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><p>CloudGovSI, your bid radar. It finds bids you can win as the prime, writes from your own record, and leaves submitting to you.</p></div>
+    <div><b>Product</b><a href="/#how">How it works</a><a href="/#sources">Sources</a><a href="/#who">Who it's for</a><a href="#faq">Questions</a></div>
+    <div><b>Account</b><a href="/app/">Sign in</a><a href="/app/#check">Check a solicitation</a><a href="/app/">Start a free trial</a><a href="/pricing/">Pricing</a></div>
+    <div><b>Company</b><a href="/#security">Security</a><a href="https://cloudonesoftware.com">CloudOneSoftware</a><a href="mailto:contact@cloudonesoftware.com">contact@cloudonesoftware.com</a></div>
+  </div>
+  <div class="legal">© 2026 CloudOneSoftware LLC, Jersey City, New Jersey.</div>
+</div></footer>
+<script>
+(()=>{
+const FALLBACK=[{"id":"scout","name":"Scout","monthly":29,"annual":290,"apexAnnual":218,"aiActions":300,"seats":1,"advisers":3,"campaignMax":1,"features":["Opportunity search and daily brief","Bid scoring (win chance and fit)","First Win shortlist","Document vault","APEX Accelerator workspace","1 governed submission a day"]},{"id":"starter","name":"Starter","monthly":79,"annual":790,"apexAnnual":593,"aiActions":1500,"seats":3,"advisers":3,"campaignMax":3,"features":["Everything in Scout","Requirements extraction and compliance matrix","Proposal drafts and package bundles","Teaming and subcontracting finder","Up to 3 governed submissions a day"]},{"id":"pro","name":"Pro","monthly":199,"annual":1990,"apexAnnual":1493,"aiActions":6000,"seats":10,"advisers":3,"campaignMax":13,"features":["Everything in Starter","Auto campaign, up to 13 governed submissions a day","Capture plans, go/no-go and risk review","GSA labor-rate benchmarks and contacts","API keys and MCP for your own AI tools"]},{"id":"enterprise","name":"Agency","monthly":499,"annual":4990,"apexAnnual":3743,"aiActions":20000,"seats":25,"advisers":3,"campaignMax":13,"features":["Everything in Pro","For consultants and capture firms running several clients","Priority onboarding","Invoice billing"]}];
+const WHO={scout:'One person finding and qualifying bids.',starter:'A small team writing its own proposals.',pro:'Teams bidding every week.',enterprise:'Consultants and capture firms.'};
+let plans=FALLBACK,bill='annual',apex=false;
+const usd=n=>'$'+Number(n).toLocaleString('en-US');
+const el=document.getElementById('plans');
+function draw(){
+  el.textContent='';
+  for(const p of plans){
+    const c=document.createElement('div');c.className='plan'+(p.id==='starter'?' pop':'');
+    const yr=apex?p.apexAnnual:p.annual;
+    const priceHtml=bill==='annual'?`${usd(yr)}<small>/year</small>${apex?`<s>${usd(p.annual)}</s>`:''}`:`${usd(p.monthly)}<small>/month</small>`;
+    const subTxt=bill==='annual'?`about ${usd(Math.round(yr/12))} a month`:`or ${usd(p.annual)} a year`;
+    c.innerHTML=`<h2></h2><p class="who"></p><div class="price">${priceHtml}</div><div class="sub"></div><ul></ul><div class="lim"><div><b></b><span>seats</span></div><div><b></b><span>free adviser seats</span></div><div><b></b><span>AI actions a month</span></div><div><b></b><span>governed submissions a day</span></div></div><a class="btn ${p.id==='starter'?'pri':''}" href="/app/">Start free trial</a>`;
+    const h=c.querySelector('h2');h.textContent=p.name;if(p.id==='starter'){const t=document.createElement('span');t.className='tag';t.textContent='Most picked';h.append(t)}
+    c.querySelector('.who').textContent=WHO[p.id]||'';
+    c.querySelector('.sub').textContent=subTxt;
+    const ul=c.querySelector('ul');for(const f of p.features){const li=document.createElement('li');li.textContent=f;ul.append(li)}
+    const b=c.querySelectorAll('.lim b');b[0].textContent=p.seats;b[1].textContent=p.advisers;b[2].textContent=Number(p.aiActions).toLocaleString('en-US');b[3].textContent=p.campaignMax;
+    el.append(c);
+  }
+}
+document.querySelectorAll('[data-bill]').forEach(b=>b.addEventListener('click',()=>{bill=b.dataset.bill;document.querySelectorAll('[data-bill]').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()}));
+document.getElementById('apex').addEventListener('change',e=>{apex=e.target.checked;if(apex&&bill!=='annual'){bill='annual';document.querySelectorAll('[data-bill]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.bill==='annual'))}draw()});
+draw();
+fetch('/api/pricing').then(r=>r.ok?r.json():null).then(d=>{if(d&&Array.isArray(d.plans)&&d.plans.length){plans=d.plans;draw()}}).catch(()=>{});
+})();
+</script>
+</body>
+</html>

@@ -6,8 +6,8 @@
  */
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
-import { saveListings } from './pipeline';
-import { fetchSnapshot, Snapshot } from './sources/browser';
+import { profileOf, saveListings } from './pipeline';
+import { fetchSnapshot, snapshot, Snapshot } from './sources/browser';
 import { Env, HttpError, Listing } from './types';
 
 export type WatchKind = 'bids' | 'forecast' | 'news';
@@ -15,8 +15,9 @@ export type WatchKind = 'bids' | 'forecast' | 'news';
 /** Pages people can add with one click. Agency forecast links are from Acquisition.gov's forecast list. */
 export const CATALOG: { name: string; url: string; kind: WatchKind; area: string }[] = [
   { name: 'Hudson County Community College — vendor opportunities', url: 'https://www.hccc.edu/administration/vendor-opportunities/', kind: 'bids', area: 'NJ local' },
-  { name: 'Department of Homeland Security forecast (APFS)', url: 'https://apfs-cloud.dhs.gov/forecast', kind: 'forecast', area: 'Federal forecast' },
-  { name: 'Department of Veterans Affairs forecast', url: 'https://www.va.gov/osdbu/acquisition/', kind: 'forecast', area: 'Federal forecast' },
+  { name: 'Department of Homeland Security forecast (APFS)', url: 'https://apfs-era.dhs.gov/public-view', kind: 'forecast', area: 'Federal forecast' },
+  { name: 'Department of Veterans Affairs forecast (Acquisition Gateway)', url: 'https://acquisitiongateway.gov/forecast-search?agency=8', kind: 'forecast', area: 'Federal forecast' },
+  { name: 'All agencies on GSA Acquisition Gateway forecast (GSA, VA, HHS, DOL, DOI, DOT, State, USDA, ED, Commerce, SSA, SBA, OPM, NRC, NSF, FCC)', url: 'https://acquisitiongateway.gov/forecast-search', kind: 'forecast', area: 'Federal forecast' },
   { name: 'Department of Commerce forecast', url: 'https://www.commerce.gov/oam/vendors/procurement-forecasts', kind: 'forecast', area: 'Federal forecast' },
   { name: 'Department of Energy forecast', url: 'https://www.energy.gov/osdbu/acquisition-forecast', kind: 'forecast', area: 'Federal forecast' },
   { name: 'Department of Labor forecast', url: 'https://www.dol.gov/agencies/oasam/centers-offices/business-operations-center/osdbu/procurement-forecast', kind: 'forecast', area: 'Federal forecast' },
@@ -33,7 +34,7 @@ export const CATALOG: { name: string; url: string; kind: WatchKind; area: string
   { name: 'NSF forecast', url: 'https://www.nsf.gov/about/contracting/forecast.jsp', kind: 'forecast', area: 'Federal forecast' },
   { name: 'NRC forecast', url: 'https://www.nrc.gov/about-nrc/contracting/small-business/forecast.html', kind: 'forecast', area: 'Federal forecast' },
   { name: 'Social Security Administration forecast', url: 'https://www.ssa.gov/osdbu/contract-forecast-intro.html', kind: 'forecast', area: 'Federal forecast' },
-  { name: 'GovCon Wire — contracting news', url: 'https://www.govconwire.com/', kind: 'news', area: 'News' },
+  { name: 'GovCon Wire — contracting news', url: 'https://www.govconwire.com/feed/', kind: 'news', area: 'News' },
   { name: 'ExecutiveGov — news feed', url: 'https://www.executivegov.com/news-feed', kind: 'news', area: 'News' },
 ];
 
@@ -93,11 +94,105 @@ async function trackedNames(db: Db, ws: string) {
   return [...new Set([...ag, ...primes.map((p: any) => p.name)])];
 }
 
+/** Old links that moved: DHS APFS moved hosts, the VA forecast lives on Acquisition Gateway, GovCon Wire is read through its feed. */
+export function canonicalUrl(url: string) {
+  if (/apfs-cloud\.dhs\.gov|apfs-era\.dhs\.gov/.test(url)) return 'https://apfs-era.dhs.gov/public-view';
+  if (/va\.gov\/osdbu\/acquisition|vendorportal\.ecms\.va\.gov\/evp\/fco/i.test(url)) return 'https://acquisitiongateway.gov/forecast-search?agency=8';
+  if (/^https:\/\/(www\.)?govconwire\.com\/?$/.test(url)) return 'https://www.govconwire.com/feed/';
+  return url;
+}
+
+const naicsOf = (profile: any): string[] => (Array.isArray(profile?.naics) ? profile.naics : String(profile?.naics || '').split(/[,\s]+/)).map(String).filter((n: string) => /^\d{6}$/.test(n));
+const strip = (h: string) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#0?39;|&rsquo;/g, "'").replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+const UAH = { 'user-agent': 'Mozilla/5.0 (compatible; CloudGovSI/1.0; +https://cloudgovsi.com)', accept: 'application/json, application/xml, text/xml, */*' };
+
+/** DHS APFS public JSON: every published forecast, kept when its NAICS is one of yours. */
+export async function dhsForecast(naics: string[]): Promise<Listing[]> {
+  const r = await fetch('https://apfs-era.dhs.gov/api/apfs-public/forecasts?page=0&size=1000&sort=forecastPublished,desc', { headers: UAH, signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error('DHS APFS answered ' + r.status);
+  const j: any = await r.json();
+  return (j.items || []).filter((i: any) => !naics.length || naics.includes(String(i.naics || '').slice(0, 6))).map((i: any) => ({
+    title: String(i.title || ''), number: i.apfsNumber, agency: 'Department of Homeland Security. ' + (i.component || ''),
+    due: i.estimatedSolicitationRelease || '', url: 'https://apfs-era.dhs.gov/public-view', naics: String(i.naics || '').slice(0, 6),
+    setAside: i.smallBusinessSetAside && i.smallBusinessSetAside !== 'N/A' ? i.smallBusinessSetAside : (i.smallBusinessProgram || ''),
+    summary: [i.description, i.dollarRange && 'Estimated ' + i.dollarRange, i.contractVehicle && 'Vehicle: ' + i.contractVehicle, i.contractStatus].filter(Boolean).join('. ').slice(0, 900),
+    type: 'Forecast',
+  }));
+}
+
+const AG = 'https://ag-dashboard.acquisitiongateway.gov/api/v3.0/resources/forecast-search';
+/** GSA Acquisition Gateway forecast (16 agencies, VA included): searched by your NAICS codes, optionally one agency. */
+export async function gatewayForecast(naics: string[], agency = '', maxPages = 8): Promise<Listing[]> {
+  const first: any = await (await fetch(AG + '?page=0', { headers: UAH, signal: AbortSignal.timeout(30000) })).json();
+  const opts = first?.filters?.field_naics_code_target_id?.options || [];
+  const tids = opts.filter((o: any) => naics.includes(String(o.name).slice(0, 6))).map((o: any) => o.tid);
+  const agName = agency ? (first?.filters?.field_result_id_target_id?.options || []).find((o: any) => String(o.tid) === agency)?.name : '';
+  const q = tids.map((t: string) => 'field_naics_code_target_id[]=' + t).join('&');
+  const base = agency && !tids.length ? 'field_result_id_target_id=' + agency : q;
+  const out: Listing[] = [];
+  for (let p = 0; p < maxPages; p++) {
+    const j: any = p === 0 && !base ? first : await (await fetch(AG + '?' + base + '&page=' + p, { headers: UAH, signal: AbortSignal.timeout(30000) })).json();
+    const data = j?.listing?.data || [];
+    for (const d of data) {
+      const x = d.render || {};
+      const code = (strip(x.field_naics_code).match(/\d{6}/) || [''])[0];
+      if (agName && x.field_result_id !== agName) continue;
+      if (naics.length && code && !naics.includes(code)) continue;
+      out.push({
+        title: strip(x.title), number: 'AG-' + (x.field_source_listing_id || x.nid), agency: [x.field_result_id, strip(x.field_funding_organization)].filter(Boolean).join('. '),
+        due: (String(x.field_period_of_performance || '').match(/datetime="(\d{4}-\d{2}-\d{2})/) || ['', ''])[1],
+        url: `https://acquisitiongateway.gov/forecast-search/resources/${x.nid}?nid=${x.nid}`, naics: code,
+        setAside: strip(x.field_acquisition_strategy), type: 'Forecast',
+        summary: [strip(x.body).slice(0, 600), x.field_estimated_contract_v_max && 'Estimated ' + strip(x.field_estimated_contract_v_max), x.field_estimated_award_fy && 'Award FY' + strip(x.field_estimated_award_fy), strip(x.field_award_status)].filter(Boolean).join('. '),
+      });
+    }
+    if (data.length < 25) break;
+  }
+  return out;
+}
+
+/** RSS or Atom feed into the same shape a page read gives, so news matching works the same way. */
+export async function feedSnapshot(url: string): Promise<Snapshot | null> {
+  try {
+    const r = await fetch(url, { headers: UAH, signal: AbortSignal.timeout(25000) });
+    if (!r.ok) return null;
+    const x = await r.text();
+    const items = [...x.matchAll(/<(item|entry)[\s>][\s\S]*?<\/\1>/g)].map(m => m[0]);
+    if (!items.length) return null;
+    const pick = (it: string, tag: string) => { const m = it.match(new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)<\\/' + tag + '>')); return m ? strip(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')) : ''; };
+    const links = items.map(it => ({ t: pick(it, 'title'), h: pick(it, 'link') || ((it.match(/<link[^>]*href="([^"]+)"/) || ['', ''])[1]) })).filter(l => /^https:\/\//.test(l.h));
+    const text = items.map(it => [pick(it, 'title'), pick(it, 'pubDate') || pick(it, 'updated'), pick(it, 'description').slice(0, 400)].join(' — ')).join('\n');
+    return { text, links };
+  } catch { return null; }
+}
+
+async function structured(page: any, profile: any): Promise<Listing[] | null> {
+  const url = canonicalUrl(page.url), naics = naicsOf(profile);
+  if (/apfs-era\.dhs\.gov/.test(url)) return dhsForecast(naics);
+  if (/acquisitiongateway\.gov\/forecast/.test(url)) return gatewayForecast(naics, new URL(url).searchParams.get('agency') || '');
+  return null;
+}
+
 /** Reads one watched page and records what it found. */
 export async function readWatch(env: Env, db: Db, ws: string, page: any) {
-  const snap = await fetchSnapshot(page.url);
+  const url = canonicalUrl(page.url);
+  if (url !== page.url) { await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { url }).catch(() => null); page = { ...page, url }; }
+  // Official data feeds first (no AI reading needed for the listing itself).
+  const feed = await structured(page, await profileOf(db, ws));
+  if (feed) {
+    const list = feed.filter(l => l.title).slice(0, 80);
+    const r = list.length ? await saveListings(env, db, ws, 'Other', list) : { found: 0, fresh: 0 };
+    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: r.found, last_note: list.length ? null : 'Read the official feed; nothing under your NAICS codes right now.' });
+    return { id: page.id, found: r.found, fresh: r.fresh, via: 'feed' };
+  }
+  let snap = /\/(feed|rss)(\/|\.xml)?$|\.xml$|atom/i.test(url) ? await feedSnapshot(url) : await fetchSnapshot(url);
+  if (!snap || snap.text.length < 200) snap = (await feedSnapshot(url.replace(/\/?$/, '/feed/'))) || null;
   if (!snap || snap.text.length < 200) {
-    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: 'The page needs JavaScript or did not answer, so it cannot be read without a browser.' });
+    // Last resort: the hosted browser renders pages that need JavaScript.
+    try { snap = await snapshot(env, url); } catch { snap = null; }
+  }
+  if (!snap || snap.text.length < 200) {
+    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: 'The site refused automated reads (plain, feed and browser). Open it yourself or ask it for an email alert to your bid inbox.' });
     return { id: page.id, found: 0, note: 'unreadable' };
   }
   if (page.kind === 'news') {

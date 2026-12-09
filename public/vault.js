@@ -9,7 +9,7 @@ const SC = { federal: 'Federal', nj: 'New Jersey', all: 'Federal and NJ', gsa: '
 const addMonths = (d, m) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCMonth(t.getUTCMonth() + m); return t.toISOString().slice(0, 10); };
 
 async function download(path, name) {
-  const r = await fetch('/api/' + path, { headers: { authorization: 'Bearer ' + C.token } });
+  const r = await fetch('/api/' + path, { headers: C.auth() });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
   const fn = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || name;
   const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -50,7 +50,7 @@ document.addEventListener('change', async e => {
     if (f.dataset.months) fd.append('expires', addMonths(today, +f.dataset.months));
     U.msg = `Uploading ${file.name}…`; render();
     try {
-      const r = await fetch('/api/docs', { method: 'POST', headers: { authorization: 'Bearer ' + C.token }, body: fd });
+      const r = await fetch('/api/docs', { method: 'POST', headers: C.auth(), body: fd });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Upload failed');
       U.msg = `${file.name} saved. Check its expiry date.`; U.err = '';
     } catch (err) { U.err = err.message; U.msg = ''; }

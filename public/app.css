@@ -252,3 +252,30 @@ td small{display:block;color:var(--mute);font-size:12px}
 .cggov .chk{margin:4px 0}
 .btnlink{display:inline-flex;align-items:center;border-radius:6px;padding:8px 14px;text-decoration:none;color:inherit;min-height:36px}
 @media(max-width:700px){.cgset{grid-template-columns:1fr}.cgrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Plans */
+.cgplans{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.cgplan{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.cgplan.pop{border-color:#00c875;box-shadow:0 0 0 1px #00c875 inset}
+.cgplan.on{background:color-mix(in srgb,var(--blue) 8%,transparent)}
+.cgplan h5{margin:0;font-size:15px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cgprice{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.cgprice small{font-size:13px;font-weight:500;color:var(--mute)}
+.cgplan .fwul{margin:4px 0 6px;padding-left:18px;font-size:13px}
+.cgplan button{margin-top:auto}
+/* APEX */
+.apx-ring{--p:0;width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--green) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;flex:none}
+.apx-ring b{width:72px;height:72px;border-radius:50%;background:var(--bg,#fff);display:grid;place-items:center;font-size:20px}
+.apx-head{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.apx-checks{list-style:none;padding:0;margin:0}
+.apx-checks li{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.apx-checks .m{font-weight:700;text-align:center}
+.apx-checks .pass{color:#00a35c}.apx-checks .warn{color:#d97a00}.apx-checks .fail{color:#e2445c}
+.apx-checks small{display:block;color:var(--mute)}
+.apx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.apx-grid>*{min-width:0}
+.apx-tags{display:flex;flex-wrap:wrap;gap:6px}
+.apx-tags label{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
+.apx-tags input{margin-right:4px}
+a.btn{display:inline-flex;align-items:center;border-radius:6px;padding:8px 14px;text-decoration:none;min-height:36px;font-weight:600;border:1px solid var(--line);color:var(--ink)}
+a.btn.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
+.apx-grid label{display:grid;gap:4px;font-size:13px;color:var(--mute)}

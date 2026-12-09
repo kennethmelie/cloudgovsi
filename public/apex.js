@@ -1,0 +1,100 @@
+/* APEX Accelerator: the company's relationship with its DoD-funded counseling center, a readiness check
+   against the program's goals, the engagement log, the counselor brief and the award report. */
+(() => {
+const C = window.CGS; const { S, $, esc } = C;
+const U = { d: null, msg: '', err: '', edit: false };
+const MARK = { pass: '✓', warn: '!', fail: '✗' };
+const KIND = { counseling: 'Counseling session', proposal_review: 'Proposal review', bid_match: 'Bid match', registration: 'Registration help', training: 'Training', event: 'Event or matchmaking', award_report: 'Award reported', other: 'Other' };
+const STATUS = { not_registered: 'Not signed up yet', signed_up: 'Signed up, waiting for a counselor', assigned: 'Counselor assigned', active: 'Working with a counselor' };
+const v = (o, k) => esc(o?.[k] ?? '');
+
+async function download(path, name) {
+  const r = await fetch('/api/' + path, { headers: C.auth() });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
+  const fn = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || name;
+  const blob = await r.blob();
+  if (/html/.test(blob.type)) { const w = window.open(URL.createObjectURL(blob), '_blank'); if (w) return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function view() {
+  const el = $('#apex'); if (!el) return;
+  if (!U.d) { el.innerHTML = '<div class="empty">Loading…</div>'; C.api('apex').then(d => { U.d = d; view(); }).catch(e => { el.innerHTML = `<div class="banner">${esc(e.message)}</div>`; }); return; }
+  const D = U.d, R = D.relationship || {}, A = D.readiness, P = D.program;
+  const signed = R.status && R.status !== 'not_registered';
+  el.innerHTML = `${U.err ? `<div class="banner">${esc(U.err)}</div>` : ''}${U.msg ? `<div class="banner ok">${esc(U.msg)}</div>` : ''}
+  <div class="cgcard apx-head">
+    <div class="apx-ring" style="--p:${A.score}"><b>${A.score}%</b></div>
+    <div style="flex:1;min-width:220px"><h4 style="margin:0 0 4px">${esc(R.center || 'Find your APEX Accelerator')} <small class="muted">· ${esc(STATUS[R.status || 'not_registered'])}</small></h4>
+      <p class="muted" style="margin:0 0 8px">APEX Accelerators are free, DoD-funded counseling centers for companies selling to government. In ${esc(P.period)} the ${P.centers} centers took on ${P.newClients.toLocaleString()} new clients and helped clients win ${P.contracts.toLocaleString()} contracts and subcontracts worth ${esc(P.contractValue)}. <a href="${esc(P.source)}" target="_blank" rel="noopener">DoD Office of Small Business Programs</a></p>
+      <div class="bar" style="margin:0">${!signed ? `<a class="btn pri" href="${esc(R.signupUrl || P.locator)}" target="_blank" rel="noopener">${R.signupUrl ? 'Sign up with ' + esc(R.center) + ' (free)' : 'Find your center'}</a>` : ''}
+        <button class="${signed ? 'pri' : 'ghost'}" id="axBrief">Counselor brief</button><button class="ghost" id="axReport">Award report (CSV)</button>${R.contactsUrl ? `<a class="btn ghost" href="${esc(R.contactsUrl)}" target="_blank" rel="noopener">Center contacts</a>` : ''}<button class="ghost" id="axEdit">${U.edit ? 'Close details' : 'Edit details'}</button></div></div>
+  </div>
+  ${U.edit ? editForm(D) : ''}
+  <div class="apx-grid">
+    <div class="cgcard"><h4>Readiness against the program's goals <small class="muted">${A.checks.filter(c => c.status === 'pass').length} of ${A.checks.length} done</small></h4>
+      <ul class="apx-checks">${A.checks.map(c => `<li><span class="m ${c.status}" aria-label="${c.status}">${MARK[c.status]}</span><div><b>${esc(c.name)}</b><small>${esc(c.detail)}</small>${c.fix ? `<small>→ ${esc(c.fix)}${c.link ? ` <a href="${esc(c.link)}" target="_blank" rel="noopener">Open</a>` : ''}</small>` : ''}</div></li>`).join('')}</ul></div>
+    <div>
+      <div class="cgcard"><h4>Ask your counselor</h4>${D.asks.length ? `<ol class="fwul">${D.asks.map(a => `<li>${esc(a)}</li>`).join('')}</ol>` : '<p class="muted">Nothing open. Bring your next bid for a proposal review.</p>'}<p class="muted">These are on the counselor brief. Invite your counselor as a free adviser seat under Workspace &amp; team so they can read your packages.</p></div>
+      <div class="cgcard"><h4>Results to report <small class="muted">centers ask clients to report every award</small></h4>
+        <div class="cgrow"><div class="cgk"><b>${D.results.submitted}</b><span>submitted</span></div><div class="cgk"><b>${D.results.won}</b><span>won</span></div><div class="cgk"><b>$${Number(D.results.value).toLocaleString()}</b><span>award value</span></div><div class="cgk"><b>${D.results.sessions}</b><span>sessions</span></div><div class="cgk"><b>${D.results.reviews}</b><span>proposal reviews</span></div></div>
+        ${A.checks.find(c => c.id === 'awards')?.status === 'fail' ? '<button class="ghost" id="axReported">I sent the award report: mark awards reported</button>' : ''}</div>
+      ${D.upcoming.length ? `<div class="cgcard"><h4>Coming up</h4><ul class="fwul">${D.upcoming.map(u => `<li><b>${esc(u.next_date)}</b> ${esc(u.next_step || u.topic)}</li>`).join('')}</ul></div>` : ''}
+    </div>
+  </div>
+  <div class="cgcard"><h4>Log a session or request</h4>
+    <div class="bar"><select id="axKind" style="width:auto">${Object.entries(KIND).filter(([k]) => k !== 'award_report').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input id="axDay" type="date" value="${new Date().toLocaleDateString('en-CA')}" style="width:auto"><input id="axTopic" placeholder="What it was about" style="flex:2"></div>
+    <div class="bar"><input id="axNext" placeholder="Next step (optional)" style="flex:2"><input id="axNextDate" type="date" style="width:auto" aria-label="Next step date"><select id="axOpp" style="flex:1"><option value="">Not about one bid</option>${(S.opps || []).filter(o => ['qualify', 'write', 'ready', 'submitted'].includes(o.stage)).slice(0, 80).map(o => `<option value="${esc(o.id)}">${esc(String(o.title).slice(0, 60))}</option>`).join('')}</select><button class="pri" id="axLog">Log it</button></div>
+    <textarea id="axNotes" rows="2" placeholder="Notes (optional)"></textarea></div>
+  <div class="cgcard"><h4>History <small class="muted">${D.engagements.length}</small></h4>
+    ${D.engagements.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Topic</th><th>Next</th><th></th></tr></thead><tbody>${D.engagements.map(e => `<tr><td data-l="Date" class="nowrap">${esc(e.day)}</td><td data-l="Kind">${esc(KIND[e.kind] || e.kind)}</td><td data-l="Topic" class="nm">${esc(e.topic)}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</td><td data-l="Next">${e.next_step ? `${esc(e.next_step)}${e.next_date ? ` <small class="muted">${esc(e.next_date)}</small>` : ''}${e.done ? ' ✓' : ''}` : '—'}</td><td class="nowrap">${e.next_step && !e.done ? `<button class="ghost" data-axdone="${e.id}">Done</button> ` : ''}<button class="ghost" data-axdel="${e.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing logged yet. Log each counseling session, proposal review and event; it keeps your history in one place and feeds the counselor brief.</p>'}</div>
+  <p class="muted">What centers do: ${P.services.map(esc).join(' · ')}. What they ask of clients: ${P.clientDuties.map(esc).join(' · ')}. APEX bid-match emails sent to your workspace bid inbox are read onto the board automatically.</p>`;
+}
+
+function editForm(D) {
+  const R = D.relationship || {};
+  return `<div class="cgcard"><h4>Your center and compliance details</h4>
+  <div class="apx-grid">
+    <label>Center<input id="axCenter" value="${v(R, 'center')}" placeholder="e.g. NJIT APEX Accelerator"></label>
+    <label>Status<select id="axStatus">${D.statuses.map(s => `<option value="${s}" ${R.status === s ? 'selected' : ''}>${STATUS[s]}</option>`).join('')}</select></label>
+    <label>Center sign-up link<input id="axSignup" value="${v(R, 'signupUrl')}" placeholder="https://"></label>
+    <label>Client ID (from the center)<input id="axClient" value="${v(R, 'clientId')}"></label>
+    <label>Counselor name<input id="axCName" value="${v(R, 'counselorName')}"></label>
+    <label>Counselor email<input id="axCEmail" type="email" value="${v(R, 'counselorEmail')}"></label>
+    <label>Ownership reviewed on (FOCI)<input id="axFoci" type="date" value="${v(R, 'fociAttestedOn')}"></label>
+    <label class="chk" style="align-self:end"><input type="checkbox" id="axForeign" ${R.foreignOwnership ? 'checked' : ''}> Any foreign owner, investor, lender or board seat</label>
+    <label>NIST SP 800-171 score in SPRS (−203 to 110)<input id="axSprs" type="number" min="-203" max="110" value="${v(R, 'sprsScore')}"></label>
+    <label>Score posted on<input id="axSprsDate" type="date" value="${v(R, 'sprsDate')}"></label>
+    <label>CMMC target<select id="axCmmc">${['', 'Level 1 (self-assessment)', 'Level 2 (self-assessment)', 'Level 2 (C3PAO certification)', 'Level 3'].map(x => `<option ${R.cmmcTarget === x ? 'selected' : ''} value="${esc(x)}">${x || 'Not chosen'}</option>`).join('')}</select></label>
+  </div>
+  <p class="muted" style="margin:12px 0 6px">DoD Critical Technology Areas your work supports</p>
+  <div class="apx-tags">${D.criticalTech.map(t => `<label><input type="checkbox" class="axCt" value="${esc(t)}" ${(R.criticalTech || []).includes(t) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
+  <div class="bar" style="margin-top:10px"><button class="pri" id="axSave">Save</button></div></div>`;
+}
+
+async function click(e) {
+  const t = e.target;
+  const act = async (fn, ok) => { try { await fn(); U.msg = ok; U.err = ''; } catch (err) { U.err = err.message; U.msg = ''; } U.d = null; view(); };
+  if (t.id === 'axEdit') { U.edit = !U.edit; view(); return true; }
+  if (t.id === 'axBrief') { download('apexbrief', 'apex-brief.html').catch(err => { U.err = err.message; view(); }); return true; }
+  if (t.id === 'axReport') { download('apexreport', 'apex-award-report.csv').catch(err => { U.err = err.message; view(); }); return true; }
+  if (t.id === 'axSave') {
+    t.disabled = true;
+    await act(() => C.api('apex', 'PUT', { center: $('#axCenter').value, status: $('#axStatus').value, signupUrl: $('#axSignup').value, clientId: $('#axClient').value, counselorName: $('#axCName').value, counselorEmail: $('#axCEmail').value, fociAttestedOn: $('#axFoci').value, foreignOwnership: $('#axForeign').checked, sprsScore: $('#axSprs').value, sprsDate: $('#axSprsDate').value, cmmcTarget: $('#axCmmc').value, criticalTech: [...document.querySelectorAll('.axCt:checked')].map(x => x.value) }), 'Saved.');
+    U.edit = false; view(); return true;
+  }
+  if (t.id === 'axLog') { t.disabled = true; await act(() => C.api('apex', 'POST', { kind: $('#axKind').value, day: $('#axDay').value, topic: $('#axTopic').value, next_step: $('#axNext').value, next_date: $('#axNextDate').value, opportunity_id: $('#axOpp').value, notes: $('#axNotes').value }), 'Logged.'); return true; }
+  if (t.id === 'axReported') { t.disabled = true; await act(async () => { const r = await C.api('apexreported', 'POST'); U.msg = `${r.reported} award${r.reported === 1 ? '' : 's'} marked reported.`; }, ''); if (!U.msg) U.msg = 'Done.'; return true; }
+  const dn = t.closest('[data-axdone]'); if (dn) { await act(() => C.api('apex/' + dn.dataset.axdone, 'PATCH', { done: true }), 'Marked done.'); return true; }
+  const dl = t.closest('[data-axdel]'); if (dl) { if (dl.dataset.sure !== '1') { dl.dataset.sure = '1'; dl.textContent = 'Click again'; return true; } await act(() => C.api('apex/' + dl.dataset.axdel, 'DELETE'), 'Deleted.'); return true; }
+  return false;
+}
+
+const X = window.CGSX || {};
+window.CGSX = {
+  ...X,
+  titles: { ...(X.titles || {}), apex: ['APEX Accelerator', 'Your free DoD-funded counseling center: readiness, sessions, counselor brief and award reporting.'] },
+  render(w) { X.render?.(w); if (w === 'apex') { U.d = null; view(); } },
+  async click(e) { if (S.view === 'apex' && await click(e)) return true; return X.click ? X.click(e) : false; },
+};
+})();

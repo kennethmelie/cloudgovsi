@@ -215,7 +215,8 @@ $('#codeForm').addEventListener('submit', async e => {
 (() => { const m = location.hash.match(/^#signin=([^&]+)&code=(\d{6,10})$/); if (!m) return; const email = decodeURIComponent(m[1]); $('#email').value = email; showCode(email, m[2]); gateMsg('Click Sign in to finish.'); })();
 
 function X() { return window.CGSX || {}; }
-window.CGS = { S, $, $$, esc, api, load, busy, go, render, note, showApp, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
+function auth() { let w = ''; try { w = localStorage.getItem('cgsi-ws') || ''; } catch (e) {} return { authorization: 'Bearer ' + token, ...(w ? { 'x-workspace': w } : {}) }; }
+window.CGS = { S, $, $$, esc, api, auth, load, busy, go, render, note, showApp, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
 (async () => {
   const cfg = await fetch('/api/config').then(r => r.json());
   sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); inbound = cfg.inbound || '';
