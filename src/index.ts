@@ -5,6 +5,7 @@ import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteLis
 import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
+import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
@@ -61,7 +62,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
         db.select('tasks', `select=id,opportunity_id,title,due,owner_email,done,kind&${f}&order=due.asc.nullslast&limit=1000`),
         db.select('notes', `select=id,opportunity_id,author_email,body,created_at&${f}&order=id.desc&limit=500`),
         db.select('amendments', `select=id,opportunity_id,detected_at,summary,impact&${f}&order=id.desc&limit=200`),
-        db.select('documents', `select=id,kind,name,size_bytes,created_at,uploaded_by&${f}&order=created_at.desc`),
+        db.select('documents', `select=id,kind,name,size_bytes,created_at,uploaded_by&${f}&kind=neq.compliance&order=created_at.desc`),
         db.select('workspace_settings', `select=alert_email,digest_enabled,reminder_days,stale_days,slack_webhook,teams_webhook,webhook_url&${f}`),
         db.select('api_keys', `select=id,name,prefix,created_at,last_used_at,revoked_at&${f}&order=created_at.desc`).catch(() => []),
         db.select('workspace_members', `select=user_id,role&${f}`),
@@ -158,6 +159,10 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     }
     case 'PATCH firstwin': return json(await setStep(db, ws, id, String(body.step || ''), !!body.done));
     case 'POST firstwintasks': return json(await runbookToTasks(db, ws, String(body.id || ''), me.email));
+    case 'GET vault': return json(await vaultState(db, ws));
+    case 'PATCH vault': return json(await setDates(db, ws, id, body));
+    case 'GET bundle': return bundle(env, db, ws, id);
+    case 'GET packagedocs': { const [o] = await db.select<Opportunity>('opportunities', `select=*&${f}&id=eq.${enc(id)}`); if (!o) throw new HttpError(404, 'Bid not found.'); return json(await packageDocs(db, ws, o)); }
     case 'POST reconcile': return json(await reconcileProfile(env, db, ws, body.apply !== false));
     case 'GET campaign': return json(await campaignState(db, ws));
     case 'PUT campaign': return json(await saveSettings(db, ws, body, me.email));

@@ -12,6 +12,7 @@ import { Db, enc } from './db';
 import { buildRunbook, EFFORT, firstWinIndex, laneOf, LANES, Lane, shortlist } from './firstwin';
 import { draft, extractRequirements, profileOf } from './pipeline';
 import { Env, HttpError, Opportunity } from './types';
+import { packageDocs } from './vault';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
@@ -109,6 +110,8 @@ export async function evaluate(db: Db, ws: string, id: string, s?: Settings) {
   const hash = fields.length ? await packageHash(db, ws, id) : null;
   const refPending = /confirm (she|he|they) agrees|agrees to be listed/i.test(String((profile as any).pastPerformance || '')) && !s.reference_confirmed;
   const approvalValid = !!it.approved_at && it.approved_hash === hash;
+  const docs = await packageDocs(db, ws, o).catch(() => []);
+  const docGap = docs.filter((x: any) => x.mandatory && x.status !== 'on_file' && x.status !== 'expiring');
   const lane = laneOf(o);
   const sam: any = (profile as any).samRegistration || null;
   const smallSA = /small business/i.test(String(o.set_aside || ''));
@@ -120,18 +123,19 @@ export async function evaluate(db: Db, ws: string, id: string, s?: Settings) {
     { id: 'compliance', label: 'No mandatory requirement is a known gap', pass: rq ? gaps === 0 : null, detail: rq ? `${met} met, ${gaps} gap, ${open} to confirm of ${mand.length} mandatory` : 'Requirements not extracted' },
     { id: 'complete', label: 'No field waiting on information', pass: fields.length ? needs.length === 0 : null, detail: fields.length ? (needs.length ? `${needs.length} need you: ${needs.slice(0, 3).map(f => f.label).join('; ')}` : `${fields.length} fields filled`) : 'Not drafted' },
     { id: 'risk', label: `Red-team risk at or under ${s.max_risk}, no high findings`, pass: review.riskScore == null ? null : review.riskScore <= s.max_risk && high === 0, detail: review.riskScore == null ? 'Not reviewed' : `Risk ${review.riskScore}, ${high} high finding${high === 1 ? '' : 's'}` },
+    { id: 'documents', label: 'Required documents on file in the vault', pass: docGap.length === 0, detail: docGap.length ? `${docGap.length} missing or expired: ${docGap.slice(0, 4).map((x: any) => x.name).join('; ')}${docGap.length > 4 ? '…' : ''}` : `${docs.length} on file` },
     { id: 'reference', label: 'Past performance reference has agreed', pass: refPending ? null : true, detail: refPending ? 'Confirm Jessie Huang agrees before approval' : 'Confirmed' },
     { id: 'integrity', label: 'Package fingerprint recorded', pass: hash ? true : null, detail: hash ? hash.slice(0, 16) + '…' : 'No package yet' },
     { id: 'approval', label: 'Approved by a named person', pass: approvalValid ? true : it.approved_at ? false : null, detail: approvalValid ? `${it.approved_by} at ${new Date(it.approved_at).toLocaleString('en-US', { timeZone: 'America/New_York' })}` : it.approved_at ? 'Package changed after approval: approval void' : 'Waiting' },
     { id: 'submitted', label: 'Submitted on the portal by a person', pass: it.submitted_at ? true : null, detail: it.submitted_at ? `Confirmation ${it.confirmation || '—'}` : 'Waiting' },
   ];
-  const auto = G.slice(0, 9);
+  const auto = G.slice(0, 10);
   const metrics = {
     ...(it.metrics || {}), lane, laneName: LANES[lane], pwin: o.pwin, index: firstWinIndex(o, today).index,
     requirements: reqs.length, mandatory: mand.length, met, gaps, open, compliancePct: mand.length ? Math.round(met / mand.length * 100) : null,
     fields: fields.length, needsInput: needs.length, riskScore: review.riskScore ?? null, highFindings: high, daysLeft: left,
     questions: needs.map(f => ({ id: f.id, label: f.label, question: f.question })).slice(0, 12),
-    verdict: review.verdict || '',
+    verdict: review.verdict || '', documents: docs.map((x: any) => ({ slot: x.slot, name: x.name, status: x.status, mandatory: x.mandatory })),
   };
   let status = it.status;
   if (!['preparing', 'queued', 'failed', 'rejected', 'expired'].includes(status)) {
@@ -200,7 +204,7 @@ export async function approve(db: Db, ws: string, id: string, who: string, b: an
   const att = b?.attest || {};
   for (const k of ['reviewed', 'certs', 'reference']) if (att[k] !== true) throw new HttpError(400, 'Tick all three statements before approving.');
   const r = await evaluate(db, ws, id, s);
-  const blocking = r.gates.slice(0, 9).filter(g => g.pass === false || (g.pass === null && g.id !== 'reference'));
+  const blocking = r.gates.slice(0, 10).filter(g => g.pass === false || (g.pass === null && g.id !== 'reference'));
   if (blocking.length) throw new HttpError(409, 'Not ready: ' + blocking.map(g => g.label).join('; '));
   const hash = await packageHash(db, ws, id);
   await db.update('campaign_items', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { status: 'approved', approved_by: who, approved_at: new Date().toISOString(), approved_hash: hash, attestations: { ...att, at: new Date().toISOString(), by: who } });

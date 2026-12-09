@@ -3,7 +3,8 @@ import { Db, enc } from './db';
 import { docxText } from './export';
 import { Env, HttpError } from './types';
 
-const KINDS = ['past_performance', 'resume', 'proposal', 'capability', 'certification', 'other'];
+const KINDS = ['past_performance', 'resume', 'proposal', 'capability', 'certification', 'other', 'compliance'];
+import { SLOTS } from './vault';
 const MAX = 20 * 1024 * 1024;
 
 function b64(bytes: Uint8Array) {
@@ -41,16 +42,21 @@ export async function uploadDoc(env: Env, db: Db, ws: string, who: string, form:
   const name = file.name.replace(/[^\w .()-]/g, '_').slice(0, 160) || 'document';
   const bytes = new Uint8Array(await file.arrayBuffer());
   const lower = name.toLowerCase();
+  const slot = kind === 'compliance' ? String(form.get('slot') || '') : '';
+  if (kind === 'compliance' && !SLOTS.some(s => s.id === slot)) throw new HttpError(400, 'Pick which vault document this is.');
+  const date = (k: string) => { const v = String(form.get(k) || ''); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null; };
   let text = '';
-  if (lower.endsWith('.pdf')) text = await pdfText(env, bytes);
+  // Vault files (W-9, certificates, state forms) are stored as they are and never sent to Claude.
+  if (kind === 'compliance') { if (!/\.(pdf|docx|png|jpe?g|xlsx)$/.test(lower)) throw new HttpError(415, 'Use PDF, Word, Excel or an image (PNG/JPG).'); }
+  else if (lower.endsWith('.pdf')) text = await pdfText(env, bytes);
   else if (lower.endsWith('.docx')) text = docxText(bytes, unzipSync);
   else if (/\.(txt|md|csv)$/.test(lower)) text = new TextDecoder().decode(bytes);
   else throw new HttpError(415, 'Use PDF, Word (.docx), text, Markdown or CSV.');
   const id = crypto.randomUUID();
   const key = `${ws}/${id}/${name}`;
   await env.DOCS.put(key, bytes, { httpMetadata: { contentType: file.type || 'application/octet-stream' } });
-  await db.insert('documents', { id, workspace_id: ws, kind, name, r2_key: key, content_type: file.type || null, size_bytes: file.size, text: text.slice(0, 200000), uploaded_by: who });
-  await db.audit(ws, 'document', `uploaded ${kind}: ${name}`);
+  await db.insert('documents', { id, workspace_id: ws, kind, name, r2_key: key, content_type: file.type || null, size_bytes: file.size, text: text.slice(0, 200000), uploaded_by: who, ...(kind === 'compliance' ? { slot, issued: date('issued'), expires: date('expires') } : {}) });
+  await db.audit(ws, 'document', `uploaded ${kind}${slot ? ' (' + slot + ')' : ''}: ${name}`);
   return { id, chars: text.length };
 }
 
@@ -72,7 +78,7 @@ export async function deleteDoc(env: Env, db: Db, ws: string, id: string) {
 
 /** The document library text Claude may draw on, capped so prompts stay a sensible size. */
 export async function libraryFor(db: Db, ws: string, cap = 60000) {
-  const docs = await db.select('documents', `select=kind,name,text&workspace_id=eq.${ws}&order=created_at.desc&limit=40`);
+  const docs = await db.select('documents', `select=kind,name,text&workspace_id=eq.${ws}&kind=neq.compliance&order=created_at.desc&limit=40`);
   const order = ['past_performance', 'capability', 'resume', 'proposal', 'certification', 'other'];
   docs.sort((a: any, b: any) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const out: { kind: string; name: string; text: string }[] = [];
