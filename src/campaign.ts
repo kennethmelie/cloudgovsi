@@ -55,7 +55,8 @@ export async function planDay(db: Db, ws: string, force = false) {
     db.select('campaign_items', `select=opportunity_id,day,status&workspace_id=eq.${ws}`),
   ]);
   const have = new Set(items.map((i: any) => i.opportunity_id));
-  const todayCount = items.filter((i: any) => i.day === today).length;
+  // Retired packages (ineligible, rejected, expired) free their slot for another bid.
+  const todayCount = items.filter((i: any) => i.day === today && !['rejected', 'expired'].includes(i.status)).length;
   const room = Math.max(0, s.daily_target - todayCount);
   const reasons: Record<string, number> = {};
   const why = (k: string) => { reasons[k] = (reasons[k] || 0) + 1; return false; };
@@ -141,7 +142,11 @@ export async function evaluate(db: Db, ws: string, id: string, s?: Settings) {
     else status = 'ready';
   }
   if (left != null && left < 0 && !it.submitted_at && status !== 'rejected') status = 'expired';
-  await db.update('campaign_items', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { gates: G, metrics, status, package_hash: hash, updated_at: new Date().toISOString(), ...(it.approved_at && !approvalValid ? { approved_at: null, approved_by: null, approved_hash: null } : {}) });
+  // Hard gates no answer can fix: retire the package and say why.
+  const hard = G.filter(g => ['prime', 'eligible'].includes(g.id) && g.pass === false);
+  let retire: any = {};
+  if (hard.length && !it.submitted_at && !['rejected', 'expired'].includes(status)) { status = 'rejected'; retire = { rejected_reason: 'Retired automatically: ' + hard.map(g => g.detail).join('; ') }; }
+  await db.update('campaign_items', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { gates: G, metrics, status, package_hash: hash, updated_at: new Date().toISOString(), ...retire, ...(it.approved_at && !approvalValid ? { approved_at: null, approved_by: null, approved_hash: null } : {}) });
   return { status, gates: G, metrics };
 }
 
@@ -218,6 +223,15 @@ export async function recordSubmitted(db: Db, ws: string, id: string, who: strin
   await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'submitted', submitted_at: now, confirmation: conf.slice(0, 120) });
   await db.audit(ws, 'submitted', `${id} conf ${conf.slice(0, 60)} (campaign, by ${who})`);
   return evaluate(db, ws, id);
+}
+
+/** Throws away a package's requirements and draft and queues it again (e.g. after attachment reading improved). */
+export async function rebuild(db: Db, ws: string, id: string, who: string) {
+  await db.call(`/requirements?workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { method: 'DELETE' });
+  await db.call(`/drafts?workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { method: 'DELETE' });
+  await db.update('campaign_items', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { status: 'queued', attempts: 0, error: null, approved_at: null, approved_by: null, approved_hash: null, gates: [], package_hash: null });
+  await db.audit(ws, 'campaign', `${id} rebuild requested by ${who}`);
+  return { ok: true };
 }
 
 export async function answerAndRedraft(env: Env, db: Db, ws: string, id: string, answers: Record<string, string>) {

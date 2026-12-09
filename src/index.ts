@@ -5,7 +5,7 @@ import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteLis
 import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
-import { answerAndRedraft, approve, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
+import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
 import { deleteDoc, downloadDoc, uploadDoc } from './docs';
@@ -170,6 +170,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       if (a === 'approve') return json(await approve(db, ws, oid, me.email, body));
       if (a === 'reject') return json(await reject(db, ws, oid, me.email, String(body.reason || '')));
       if (a === 'submitted') return json(await recordSubmitted(db, ws, oid, me.email, String(body.confirmation || ''), body.selfSubmitted === true));
+      if (a === 'rebuild') return json(await rebuild(db, ws, oid, me.email));
       if (a === 'answers') return json(await answerAndRedraft(env, db, ws, oid, body.answers || {}));
       throw new HttpError(400, 'Unknown campaign action.');
     }

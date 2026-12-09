@@ -95,6 +95,17 @@ export async function ingestEmail(env: Env, db: Db, ws: string, source: Source, 
   }
 }
 
+/**
+ * SAM.gov is the authority on size: a small business set-aside under a NAICS code where the
+ * registration does not show the company as small is ineligible, whatever the model said.
+ */
+export function sizeRule<T extends Partial<Opportunity>>(row: T, profile: any): T {
+  const small: string[] | undefined = profile?.samRegistration?.smallUnder;
+  if (!small || !row.naics || !/small business/i.test(String(row.set_aside || '')) || small.includes(String(row.naics))) return row;
+  const gap = `Small business set-aside under NAICS ${row.naics}, but SAM.gov does not show the company as small under that code (small under ${small.join(', ') || 'none'}).`;
+  return { ...row, set_aside_ok: false, pwin: Math.min(Number(row.pwin) || 0, 5), gaps: [gap, ...((row.gaps as string[]) || []).filter(g => !/SAM\.gov does not show/.test(g))].slice(0, 3) };
+}
+
 /** Scores a batch with Claude and writes the results. */
 export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportunity[]) {
   // The same notice can come back under several NAICS codes; save each one once.
@@ -110,7 +121,7 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
       const r = by.get(o.id);
       // Every row in one save must carry the same columns; unscored rows get empty scores.
       if (!r) return { ...o, pwin: null, requires_subcontracting: null, set_aside_ok: null, reasons: [], gaps: [], scored_at: null };
-      return {
+      const row = {
         ...o,
         pwin: Math.max(0, Math.min(100, Math.round(Number(r.pwin) || 0))),
         requires_subcontracting: !!r.requiresSubcontracting,
@@ -119,6 +130,7 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
         gaps: (r.gaps || []).map(String).slice(0, 3),
         scored_at: new Date().toISOString(),
       };
+      return sizeRule(row, profile);
     });
     await db.upsert('opportunities', rows, 'workspace_id,id');
   });
