@@ -13,6 +13,7 @@ import { buildRunbook, EFFORT, firstWinIndex, laneOf, LANES, Lane, shortlist } f
 import { draft, extractRequirements, profileOf } from './pipeline';
 import { Env, HttpError, Opportunity } from './types';
 import { packageDocs } from './vault';
+import { notify, settingsOf as alertSettings } from './notify';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
@@ -180,6 +181,7 @@ async function prepare(env: Env, db: Db, ws: string, id: string, s: Settings) {
     });
     const r = await evaluate(db, ws, id, s);
     await db.audit(ws, 'campaign', `${id} packaged in ${secs}s → ${r.status}`);
+    if (r.status === 'ready') await readyAlert(env, db, ws, id);
     return r.status;
   } catch (e: any) {
     const [it] = await db.select('campaign_items', `select=attempts&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
@@ -196,6 +198,19 @@ export async function workQueue(env: Env, db: Db, ws: string, max = 3) {
   const q = await db.select('campaign_items', `select=opportunity_id,status,attempts,started_at&workspace_id=eq.${ws}&or=(status.eq.queued,and(status.eq.failed,attempts.lt.3),and(status.eq.preparing,started_at.lt.${stuck}))&order=day.asc,queued_at.asc&limit=${max}`);
   const res = await pool(q.map((x: any) => x.opportunity_id as string), 3, id => prepare(env, db, ws, id, s));
   return { worked: q.length, results: res.map((r, i) => ({ id: q[i].opportunity_id, status: r.status === 'fulfilled' ? r.value : 'failed' })) };
+}
+
+/** A package that passed every automated gate: tell the team's channels, naming any adviser seat (for example an APEX counselor) to review it. */
+async function readyAlert(env: Env, db: Db, ws: string, id: string) {
+  try {
+    const [[o], advisers] = await Promise.all([
+      db.select<Opportunity>('opportunities', `select=title,due,agency&workspace_id=eq.${ws}&id=eq.${enc(id)}`),
+      db.select('workspace_invites', `select=email,label,role&workspace_id=eq.${ws}&role=eq.viewer`),
+    ]);
+    const lines = [`${o?.title || id} (${o?.agency || ''}, due ${o?.due || 'n/a'}) passed every automated gate and is ready for approval.`, 'Open CloudGovSI → Campaign to review, approve, and then submit it on the portal yourself.'];
+    if (advisers.length) lines.push('', 'Advisers who can review it (read-only): ' + advisers.map((a: any) => `${a.email}${a.label ? ' (' + a.label + ')' : ''}`).join(', '));
+    await notify(env, await alertSettings(db, ws), 'package_ready', `CloudGovSI: package ready for approval — ${o?.title || id}`, lines, { id });
+  } catch (e) { console.error('ready alert', e); }
 }
 
 /* ---------- 3. governance: approve, reject, record submission ---------- */
@@ -246,7 +261,9 @@ export async function answerAndRedraft(env: Env, db: Db, ws: string, id: string,
   await draft(env, db, ws, id, clean);
   await riskReview(env, db, ws, id);
   await db.update('campaign_items', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { status: 'packaged' });
-  return evaluate(db, ws, id);
+  const r = await evaluate(db, ws, id);
+  if (r.status === 'ready') await readyAlert(env, db, ws, id);
+  return r;
 }
 
 /* ---------- 4. metrics ---------- */

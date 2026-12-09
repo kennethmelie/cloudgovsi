@@ -7,6 +7,8 @@ import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
 import { addMember, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
+import { addWatch, listWatch, readWatch, removeWatch } from './watch';
+import { contacts, laborRates } from './intel';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
@@ -177,6 +179,12 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'PATCH vault': return json(await setDates(db, ws, id, body));
     case 'GET bundle': return bundle(env, db, ws, id);
     case 'GET packagedocs': { const [o] = await db.select<Opportunity>('opportunities', `select=*&${f}&id=eq.${enc(id)}`); if (!o) throw new HttpError(404, 'Bid not found.'); return json(await packageDocs(db, ws, o)); }
+    case 'GET rates': return json(await laborRates(String(url.searchParams.get('q') || ''), { small: url.searchParams.get('small') === '1', minYears: Number(url.searchParams.get('years')) || 0 }));
+    case 'GET contacts': return json(await contacts(db, ws));
+    case 'GET watch': return json(await listWatch(db, ws));
+    case 'POST watch': return json(await addWatch(db, ws, me.email, body));
+    case 'DELETE watch': return json(await removeWatch(db, ws, id));
+    case 'POST watchread': { const [p] = await db.select('watch_pages', `select=*&${f}&id=eq.${Number(id)}`); if (!p) throw new HttpError(404, 'Not found.'); return json(await readWatch(env, db, ws, p)); }
     case 'GET plan': return json({ ...(await planInfo(env, ws)), role: pick.role });
     case 'PUT secret': {
       if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can change keys.');
@@ -374,7 +382,7 @@ export default {
     if (!check.ok) { message.setReject(check.reason || 'Not accepted'); return; }
     const { subject, snap, detected } = await emailSnapshot(message.raw);
     const source = check.source || detected;
-    if (!source) { message.setReject('Only Public Purchase or IonWave bid notices are accepted'); return; }
+    if (!source) { message.setReject('Only Public Purchase, IonWave or BidNet Direct bid notices are accepted'); return; }
     const db = new Db(env, 'service');
     // bids+<token>@ reaches that workspace; plain bids@ is the operator's own.
     const ws = await workspaceForInbound(env, message.to);

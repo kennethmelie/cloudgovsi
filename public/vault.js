@@ -5,7 +5,7 @@ const enc = encodeURIComponent;
 const U = { data: null, loading: false, err: '', msg: '', scope: 'all' };
 const ST = { on_file: ['On file', '#00c875'], expiring: ['Expires within 30 days', '#fdab3d'], expired: ['Expired', '#df2f4a'], missing: ['Missing', '#c4c4c4'] };
 const pill = s => `<span class="pill" style="background:${ST[s][1]};min-width:0">${ST[s][0]}</span>`;
-const SC = { federal: 'Federal', nj: 'New Jersey', all: 'Federal and NJ' };
+const SC = { federal: 'Federal', nj: 'New Jersey', all: 'Federal and NJ', gsa: 'GSA schedule (MAS) offer' };
 const addMonths = (d, m) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCMonth(t.getUTCMonth() + m); return t.toISOString().slice(0, 10); };
 
 async function download(path, name) {
@@ -25,10 +25,12 @@ function render() {
   const el = $('#vault'); if (!el || S.view !== 'docs') return;
   if (!U.data) { el.innerHTML = U.err ? `<div class="banner">${esc(U.err)}</div>` : '<div class="empty">Loading the vault…</div>'; if (!U.loading && !U.err) fetchState(); return; }
   const sm = U.data.summary; const t = U.data.today;
-  const rows = U.data.slots.filter(s => U.scope === 'all' || s.scope === U.scope || s.scope === 'all');
+  const rows = U.data.slots.filter(s => U.scope === 'all' ? s.scope !== 'gsa' : (s.scope === U.scope || (s.scope === 'all' && U.scope !== 'gsa')));
+  const mas = U.data.slots.filter(s => s.scope === 'gsa'); const masDone = mas.filter(s => s.status === 'on_file' || s.status === 'expiring').length;
   el.innerHTML = `<h3 class="gh">Submission vault <small>standing documents submissions ask for; stored as uploaded and never read by Claude</small></h3>
   <div class="cgfunnel" style="margin-bottom:10px"><span><b>${sm.onFile}</b> on file</span><span><b>${sm.expiring}</b> expiring</span><span><b>${sm.expired}</b> expired</span><span><b>${sm.missing}</b> missing</span>
-    <span class="grow"></span>${['all', 'federal', 'nj'].map(k => `<button class="${U.scope === k ? 'pri' : 'ghost'}" data-vsc="${k}">${k === 'all' ? 'All' : SC[k]}</button>`).join('')}</div>
+    <span class="grow"></span>${['all', 'federal', 'nj', 'gsa'].map(k => `<button class="${U.scope === k ? 'pri' : 'ghost'}" data-vsc="${k}">${k === 'all' ? 'All' : k === 'gsa' ? 'GSA MAS readiness' : SC[k]}</button>`).join('')}</div>
+  ${U.scope === 'gsa' ? `<div class="banner ok">GSA MAS offer readiness: ${masDone} of ${mas.length} documents ready. Follow <a href="https://www.gsa.gov/buy-through-us/purchasing-programs/multiple-award-schedule/help-with-mas-contracts-to-sell-to-government/roadmap-to-get-a-mas-contract" target="_blank" rel="noopener">GSA's roadmap to a MAS contract</a>; the offer itself is signed and submitted by you in eOffer.</div>` : ''}
   ${U.err ? `<div class="banner">${esc(U.err)}</div>` : ''}${U.msg ? `<div class="banner ok">${esc(U.msg)}</div>` : ''}
   <div class="scroll"><table class="stack"><thead><tr><th>Document</th><th>For</th><th>Status</th><th>File</th><th>Expires</th><th></th></tr></thead><tbody>${rows.map(s => `<tr>
     <td data-l="Document" class="nm">${esc(s.name)}<small>${s.always ? 'Always asked for · ' : ''}${esc(s.how)}${s.link ? ` <a href="${esc(s.link)}" target="_blank" rel="noopener">Get it ↗</a>` : ''}</small></td>

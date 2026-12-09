@@ -6,6 +6,7 @@ import { scanSubnet, scoreSubs } from './sub';
 import { buildAll } from './firstwin';
 import { campaignDaily } from './campaign';
 import { reconcileProfile } from './sources/samentity';
+import { readAllWatch } from './watch';
 import { secretInfo } from './tenancy';
 import { pageText } from './sources/browser';
 import { samDescription } from './sources/sam';
@@ -87,12 +88,15 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   // SAM.gov's terms require a new API key every 90 days: warn from day 80.
   let keyLine = '';
   try { const k = (await secretInfo(env, ws)).sam_api_key; keyLine = !k ? 'SAM.gov API key: rotation date not recorded. Make a new key on sam.gov and record it in Workspace & team.' : k.ageDays >= 80 ? `SAM.gov API key is ${k.ageDays} days old: SAM.gov requires a new one every 90 days. Replace it in Workspace & team.` : ''; } catch { /* keep going */ }
+  let watchLine = '';
+  try { const w = await readAllWatch(env, db, ws); if (w.pages) watchLine = `Watched pages: ${w.pages} read, ${w.found} items${w.failed ? `, ${w.failed} failed` : ''}`; } catch (e: any) { watchLine = 'Watched pages: ' + String(e?.message || e).slice(0, 100); }
   let camp = '';
   try { camp = await campaignDaily(env, db, ws); } catch (e: any) { camp = 'Campaign: ' + String(e?.message || e).slice(0, 120); }
   if (firstWin) lines.push(firstWin, '');
   if (camp) lines.push(camp, '');
   if (samLine) lines.push(samLine, '');
   if (keyLine) lines.push(keyLine, '');
+  if (watchLine) lines.push(watchLine, '');
   lines.push('Scans: ' + Object.entries(report).map(([k, v]) => `${k} ${v}`).join('; ') + `; SBA SUBNet ${subnet}`);
 
   const worthSending = fresh.length || subFresh.length || dueSoon.length || tasksSoon.length || amended.length || stale.length || lapsed.length;

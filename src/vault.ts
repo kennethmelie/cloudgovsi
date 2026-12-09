@@ -9,7 +9,7 @@ import { Db, enc } from './db';
 import { docx, xlsx } from './export';
 import { Env, HttpError, Opportunity } from './types';
 
-export type Slot = { id: string; name: string; scope: 'federal' | 'nj' | 'all'; always?: boolean; months?: number; how: string; link?: string; match: RegExp };
+export type Slot = { id: string; name: string; scope: 'federal' | 'nj' | 'all' | 'gsa'; always?: boolean; months?: number; how: string; link?: string; match: RegExp };
 
 export const SLOTS: Slot[] = [
   { id: 'sam_entity', name: 'SAM.gov entity registration (printout)', scope: 'federal', always: true, months: 12, how: 'SAM.gov → Workspace → your entity → View → print or save as PDF.', link: 'https://sam.gov/workspace', match: /\bsam(\.gov)?\b.*(registration|registered|active)|\bunique entity id|\buei\b/i },
@@ -34,6 +34,11 @@ export const SLOTS: Slot[] = [
   { id: 'nj_mbe', name: 'NJ Minority Business Enterprise (MBE) affidavit or certificate', scope: 'nj', how: 'Signed MBE affidavit; the certificate if MBE status is approved in SAVI.', link: 'https://www.njportal.com/DOR/SAVI/', match: /\bmbe\b|minority business/i },
   { id: 'nj_sed', name: 'NJ socially and economically disadvantaged owner affidavit (P.L.2023, c.300)', scope: 'nj', how: 'Signed owner affidavit used for NJ disadvantaged business programs.', match: /socially and economically disadvantaged|disadvantaged (owner|business)|\bdbe\b|p\.l\. ?2023,? c\.? ?300/i },
   { id: 'nj_sbe', name: 'NJ Small Business Enterprise (SBE) certificate', scope: 'nj', months: 36, how: 'NJ Selective Assistance Vendor Information (SAVI) portal.', link: 'https://www.njportal.com/DOR/SAVI/', match: /\bsbe\b|\bwbe\b|small business enterprise/i },
+  { id: 'gsa_pathways', name: 'GSA Pathways to Success training (completed within the past year)', scope: 'gsa', months: 12, how: 'Mandatory 3-4 hour GSA training; you acknowledge it in eOffer.', link: 'https://www.gsa.gov/buy-through-us/purchasing-programs/multiple-award-schedule/help-with-mas-contracts-to-sell-to-government/roadmap-to-get-a-mas-contract', match: /pathways to success/i },
+  { id: 'gsa_readiness', name: 'GSA MAS readiness assessment (within the past year)', scope: 'gsa', months: 12, how: 'Completed by a company employee who is an Authorized Negotiator.', link: 'https://www.gsa.gov/sell-to-government/step-1-learn-about-government-contracting/how-to-access-contract-opportunities/help-with-mas-contracts-to-sell-to-government/roadmap-to-get-a-mas-contract/readiness-assessment-for-mas-offerors', match: /readiness assessment/i },
+  { id: 'gsa_financials', name: 'Financial statements, two most recent years', scope: 'gsa', months: 12, how: 'Balance sheet and income statement; firms with under two years may give other proof of financial responsibility.', match: /financial statement|balance sheet|income statement|financial responsibility/i },
+  { id: 'gsa_pricing', name: 'Commercial pricing for the MAS price proposal', scope: 'gsa', months: 12, how: 'Your commercial rates and discounts on the GSA price template; benchmark them with Labor rates.', match: /price proposal|commercial sales practices|pricing template|price narrative/i },
+  { id: 'gsa_pastperf', name: 'Past performance evidence for the MAS offer', scope: 'gsa', months: 36, how: 'As the MAS solicitation and SIN table require (for example a past performance report or project descriptions).', match: /past performance (report|evaluation|survey)|cpars/i },
 ];
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);

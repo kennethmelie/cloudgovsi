@@ -41,7 +41,7 @@ export function htmlSnapshot(html: string, base: string): Snapshot {
 /** True when a fetched page is an empty shell that needs JavaScript to show its content. */
 export const needsBrowser = (s: Snapshot) => s.text.length < 1200 || /enable javascript|requires javascript|you need to enable/i.test(s.text.slice(0, 2000));
 
-async function fetchSnapshot(url: string): Promise<Snapshot | null> {
+export async function fetchSnapshot(url: string): Promise<Snapshot | null> {
   try {
     const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' }, redirect: 'follow', signal: AbortSignal.timeout(25000) });
     if (!r.ok || !/html/i.test(r.headers.get('content-type') || '')) return null;

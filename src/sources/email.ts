@@ -11,13 +11,15 @@ const stripTags = (h: string) =>
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 
-export type EmailSource = 'Public Purchase' | 'IonWave';
+export type EmailSource = 'Public Purchase' | 'IonWave' | 'Other';
 export interface InboundCheck { ok: boolean; reason?: string; source?: EmailSource }
 
 /** Bid-notice senders CloudGovSI accepts, by domain. IonWave notices come from <agency>@customer.ionwave.net. */
 function sourceForDomain(domain: string): EmailSource | undefined {
   if (domain === 'publicpurchase.com' || domain.endsWith('.publicpurchase.com')) return 'Public Purchase';
   if (domain === 'ionwave.net' || domain.endsWith('.ionwave.net')) return 'IonWave';
+  // BidNet Direct (Jersey City and many NJ towns, schools and authorities) sends its bid alerts from these domains.
+  if (/(^|\.)(bidnetdirect\.com|bidnet\.com|mdfcommerce\.com)$/.test(domain)) return 'Other';
   return undefined;
 }
 

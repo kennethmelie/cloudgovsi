@@ -28,7 +28,7 @@ function toOpp(ws: string, source: Source, l: Listing): Opportunity {
   };
 }
 
-async function fromPage(env: Env, source: Source, snap: Snapshot): Promise<Listing[]> {
+export async function fromPage(env: Env, source: Source, snap: Snapshot): Promise<Listing[]> {
   const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listingsPrompt(snap, source));
   return (Array.isArray(items) ? items : []).filter(i => i && i.title).map(i => {
     let url = i.url && snap.links.some(l => l.h === i.url) ? i.url : '';
@@ -67,7 +67,7 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
 }
 
 /** Saves listings for one source: new ones are scored, known ones left alone. */
-async function saveListings(env: Env, db: Db, ws: string, source: Source, listings: Listing[]) {
+export async function saveListings(env: Env, db: Db, ws: string, source: Source, listings: Listing[]) {
   const opps = [...new Map(listings.map(l => toOpp(ws, source, l)).map(o => [o.id, o])).values()];
   const ids = opps.map(o => enc(`"${o.id}"`)).join(',');
   const known = ids ? await db.select('opportunities', `select=id,scored_at&workspace_id=eq.${ws}&id=in.(${ids})`) : [];
