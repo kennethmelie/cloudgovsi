@@ -15,15 +15,68 @@ export const URLS = {
 
 export interface Snapshot { text: string; links: { t: string; h: string }[] }
 
+const UA = 'Mozilla/5.0 (compatible; CloudGovSI/1.0; +https://cloudgovsi.com)';
+const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|[a-z]+|#39);/gi, (m, e) => {
+  if (ENT[e.toLowerCase()]) return ENT[e.toLowerCase()];
+  if (e[0] === '#') { const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) ? String.fromCodePoint(n) : m; }
+  return m;
+});
+
+/** Turns server-rendered HTML into visible text plus its https links. Exported for tests. */
+export function htmlSnapshot(html: string, base: string): Snapshot {
+  const body = html.replace(/<(script|style|noscript|svg|template)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  const links: { t: string; h: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of body.matchAll(/<a\b[^>]*href\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)) {
+    let h = '';
+    try { h = new URL(decode(m[2]), base).href; } catch { continue; }
+    const t = decode(m[3].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 160);
+    if (!/^https:\/\//.test(h) || !t || seen.has(h)) continue;
+    seen.add(h); links.push({ t, h });
+    if (links.length >= 400) break;
+  }
+  const text = decode(body.replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6]|\/td|\/th|\/dt|\/dd)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' '))
+    .replace(/[ \t\f\v]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  return { text, links };
+}
+
+/** True when a fetched page is an empty shell that needs JavaScript to show its content. */
+export const needsBrowser = (s: Snapshot) => s.text.length < 1200 || /enable javascript|requires javascript|you need to enable/i.test(s.text.slice(0, 2000));
+
+async function fetchSnapshot(url: string): Promise<Snapshot | null> {
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' }, redirect: 'follow', signal: AbortSignal.timeout(25000) });
+    if (!r.ok || !/html/i.test(r.headers.get('content-type') || '')) return null;
+    const snap = htmlSnapshot(await r.text(), r.url || url);
+    return needsBrowser(snap) ? null : snap;
+  } catch { return null; }
+}
+
+async function launch(env: Env) {
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try { return await puppeteer.launch(env.BROWSER); }
+    catch (e) { last = e; await new Promise(r => setTimeout(r, 3000 * (i + 1))); }
+  }
+  throw new Error('Cloudflare Browser Rendering is not responding right now: ' + String((last as any)?.message || last).slice(0, 160));
+}
+
 /**
- * Opens a public page in Cloudflare Browser Rendering and returns its visible
- * text plus every link on it, so each listing can point at its own page.
- * If keywords are given and the page has a search box, they are typed into it.
+ * Reads a public page and returns its visible text plus every link on it, so each listing can
+ * point at its own page. Server-rendered pages are fetched directly; pages that need JavaScript
+ * (such as sam.gov search) open in Cloudflare Browser Rendering, with retries.
+ * If keywords are given and the page has a search box, they are typed into it (browser only).
  */
 export async function snapshot(env: Env, url: string, keywords = ''): Promise<Snapshot> {
-  const browser = await puppeteer.launch(env.BROWSER);
+  if (!keywords && !/^https:\/\/sam\.gov\//.test(url)) {
+    const quick = await fetchSnapshot(url);
+    if (quick) return quick;
+  }
+  const browser = await launch(env);
   try {
     const page = await browser.newPage();
+    await page.setUserAgent(UA);
     await page.goto(url, { waitUntil: 'networkidle2', timeout: 50000 });
     if (keywords) {
       const box = await page.$('input[type="search"], input[name*="keyword" i], input[name*="search" i], input[name="q"], form input[type="text"]');
@@ -47,7 +100,7 @@ export async function snapshot(env: Env, url: string, keywords = ''): Promise<Sn
       return { text: String(d.body.innerText || ''), links };
     });
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 }
 

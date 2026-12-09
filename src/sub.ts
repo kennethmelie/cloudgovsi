@@ -31,7 +31,7 @@ const emailOrNull = (e: any) => (typeof e === 'string' && /^[^\s@<>]+@[^\s@<>]+\
 export async function subCandidates(db: Db, ws: string, bar = 70): Promise<Opportunity[]> {
   const t = today();
   const rows = await db.select<Opportunity>('opportunities',
-    `select=id,source,title,number,agency,due,naics,set_aside,type,summary,pwin,requires_subcontracting,gaps,market,stage,sub&workspace_id=eq.${ws}&scored_at=not.is.null&and=(or(requires_subcontracting.eq.true,pwin.lt.${bar}),or(due.is.null,due.gte.${t}))&stage=not.in.(submitted,won,lost)&limit=200`);
+    `select=id,source,title,number,agency,due,naics,set_aside,type,summary,pwin,requires_subcontracting,gaps,market,stage,sub&workspace_id=eq.${ws}&scored_at=not.is.null&source=neq.Grants.gov&and=(or(requires_subcontracting.eq.true,pwin.lt.${bar}),or(due.is.null,due.gte.${t}))&stage=not.in.(submitted,won,lost)&limit=200`);
   return rows;
 }
 

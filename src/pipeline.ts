@@ -3,7 +3,7 @@ import { Db, enc } from './db';
 import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './prompts';
 import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
-import { searchGrants } from './sources/grants';
+import { relevantGrants, searchGrants } from './sources/grants';
 import { libraryFor } from './docs';
 import { EMAIL_SOURCES, Env, HttpError, Listing, Opportunity, Source } from './types';
 
@@ -45,7 +45,7 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
   if (source === 'NJSTART') return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids));
   if (source === 'Grants.gov') {
     const kws = keywords ? [keywords] : grantKw.length ? grantKw : ['software', 'cybersecurity', 'artificial intelligence', 'cloud computing', 'education technology'];
-    return searchGrants(kws.slice(0, 6));
+    return relevantGrants(await searchGrants(kws.slice(0, 6)));
   }
   // Public Purchase and IonWave hide bids behind sign-ins, so their bids arrive by email instead (see ingestEmail).
   return [];

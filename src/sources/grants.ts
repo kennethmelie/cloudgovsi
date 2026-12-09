@@ -37,3 +37,10 @@ export async function searchGrants(keywords: string[]): Promise<Listing[]> {
   }
   return out;
 }
+
+/** Keeps grants a software company could plausibly win, newest closing first, capped. */
+const TECH = /software|digital|\bdata\b|cyber|artificial intelligence|\bai\b|machine learning|cloud|computing|information technology|technolog|platform|analytics|moderniz|automation|innovation|\bsbir\b|\bsttr\b|broadband|education|e-?learning|workforce|\bstem\b/i;
+export function relevantGrants(list: Listing[], cap = 60): Listing[] {
+  const t = new Date().toISOString().slice(0, 10);
+  return list.filter(g => TECH.test(g.title) && (!g.due || g.due >= t)).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')).slice(0, cap);
+}
