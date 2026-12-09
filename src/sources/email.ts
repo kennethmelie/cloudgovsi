@@ -11,7 +11,7 @@ const stripTags = (h: string) =>
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 
-export type EmailSource = 'Public Purchase' | 'IonWave' | 'Other';
+export type EmailSource = 'Public Purchase' | 'IonWave' | 'Other' | 'News';
 export interface InboundCheck { ok: boolean; reason?: string; source?: EmailSource }
 
 /** Bid-notice senders CloudGovSI accepts, by domain. IonWave notices come from <agency>@customer.ionwave.net. */
@@ -20,6 +20,8 @@ function sourceForDomain(domain: string): EmailSource | undefined {
   if (domain === 'ionwave.net' || domain.endsWith('.ionwave.net')) return 'IonWave';
   // BidNet Direct (Jersey City and many NJ towns, schools and authorities) sends its bid alerts from these domains.
   if (/(^|\.)(bidnetdirect\.com|bidnet\.com|mdfcommerce\.com)$/.test(domain)) return 'Other';
+  // Contracting news newsletters (GovCon Wire, ExecutiveGov and the rest of Executive Mosaic): headlines, not bids.
+  if (/(^|\.)(govconwire\.com|executivegov\.com|executivemosaic\.com|potomacofficersclub\.com)$/.test(domain)) return 'News';
   // APEX Accelerator bid-match notices (NJIT and many centers send them through eCenterDirect).
   if (/(^|\.)(ecenterdirect\.com|njit\.edu)$/.test(domain)) return 'Other';
   return undefined;

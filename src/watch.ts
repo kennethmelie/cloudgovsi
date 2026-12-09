@@ -197,7 +197,7 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
     try { snap = await Promise.race([snapshot(env, url), new Promise<null>(r => setTimeout(() => r(null), 60000))]); } catch { snap = null; }
   }
   if (!snap || snap.text.length < 200) {
-    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: 'The site refused automated reads (plain, feed and browser). Open it yourself or ask it for an email alert to your bid inbox.' });
+    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: page.kind === 'news' ? 'This site turns away automated readers. Subscribe to its free email newsletter with your workspace bid inbox address; CloudGovSI reads each issue and keeps the headlines about what you track.' : 'The site refused automated reads (plain, feed and browser). Open it yourself, or ask it for email alerts to your bid inbox.' });
     return { id: page.id, found: 0, note: 'unreadable' };
   }
   if (page.kind === 'news') {
@@ -224,4 +224,13 @@ export async function readAllWatch(env: Env, db: Db, ws: string) {
   let found = 0, failed = 0;
   for (const p of pages.slice(0, 25)) { try { found += (await readWatch(env, db, ws, p)).found; } catch (e) { failed++; console.error('watch', p.url, e); } }
   return { pages: pages.length, found, failed };
+}
+
+/** A contracting-news newsletter that arrived in the workspace inbox: keep the headlines about what you track. */
+export async function ingestNewsEmail(env: Env, db: Db, ws: string, subject: string, snap: Snapshot) {
+  const items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, newsPrompt(snap, await trackedNames(db, ws)), 6000);
+  const keep = (Array.isArray(items) ? items : []).filter(i => i && i.title && /^https:\/\//.test(i.url || '') && snap.links.some(l => l.h === i.url) && (i.matched || []).length);
+  if (keep.length) await db.upsert('news_items', keep.slice(0, 40).map(i => ({ workspace_id: ws, url: i.url, title: String(i.title).slice(0, 300), published: /^\d{4}-\d{2}-\d{2}$/.test(i.published || '') ? i.published : ymd(), matched: (i.matched || []).map(String).slice(0, 6), source_name: 'Newsletter: ' + subject.slice(0, 80) })), 'workspace_id,url');
+  await db.audit(ws, 'email', `news email "${subject.slice(0, 100)}": ${keep.length} matched headlines`);
+  return { kept: keep.length };
 }

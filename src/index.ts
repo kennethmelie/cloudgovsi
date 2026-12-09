@@ -7,7 +7,7 @@ import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
 import { addMember, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
-import { addWatch, listWatch, readWatch, removeWatch } from './watch';
+import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
 import { contacts, laborRates } from './intel';
 import { apexState, awardReport, counselorBrief, deleteEngagement, logEngagement, markReported, saveRelationship, updateEngagement } from './apex';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
@@ -404,7 +404,7 @@ export default {
     const ws = await workspaceForInbound(env, message.to);
     if (!ws) { message.setReject('Unknown CloudGovSI inbox'); return; }
     const t = await tenantEnv(env, ws);
-    try { await ingestEmail(t, db, ws, source, subject, snap); }
+    try { if (source === 'News') await ingestNewsEmail(t, db, ws, subject, snap); else await ingestEmail(t, db, ws, source, subject, snap); }
     catch (e) { console.error('email ingest', e); }
     finally { await flushUsage(env, t); }
   },
