@@ -4,6 +4,7 @@ import { draftPrompt, listingsPrompt, requirementsPrompt, scorePrompt } from './
 import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
 import { relevantGrants, searchGrants } from './sources/grants';
+import { searchNjstart } from './sources/njstart';
 import { libraryFor } from './docs';
 import { pool, withTimeout } from './agentpool';
 import { EMAIL_SOURCES, Env, HttpError, Listing, Opportunity, Source } from './types';
@@ -55,7 +56,11 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
     if (!ok.length) throw (res[0] as PromiseRejectedResult).reason;
     return ok.flatMap(r => r.value);
   }
-  if (source === 'NJSTART') return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids));
+  if (source === 'NJSTART') {
+    // Table read straight from the public page; the hosted browser is only a fallback.
+    try { return await searchNjstart(); }
+    catch (e) { console.error('njstart direct', String((e as any)?.message || e)); return fromPage(env, source, await snapshot(env, URLS.njstartOpenBids)); }
+  }
   if (source === 'Grants.gov') {
     const kws = keywords ? [keywords] : grantKw.length ? grantKw : ['software', 'cybersecurity', 'artificial intelligence', 'cloud computing', 'education technology'];
     return relevantGrants(await searchGrants(kws.slice(0, 6)));
@@ -122,7 +127,7 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
 }
 
 /** Each source agent gets its own time limit; the slowest one decides the scan time, not the sum. */
-const SOURCE_TIMEOUT: Partial<Record<Source, number>> = { 'SAM.gov': 120000, NJSTART: 100000, 'Grants.gov': 90000 };
+const SOURCE_TIMEOUT: Partial<Record<Source, number>> = { 'SAM.gov': 120000, NJSTART: 90000, 'Grants.gov': 90000 };
 
 /** Coordinator: every source agent starts at once, reads its listings, and hands them to the scoring agents. */
 export async function scan(env: Env, db: Db, ws: string, sources: Source[], naics: string[], keywords: string) {

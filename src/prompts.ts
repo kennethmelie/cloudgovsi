@@ -8,10 +8,16 @@ export function scorePrompt(profile: unknown, list: Opportunity[]) {
 COMPANY PROFILE (JSON): ${JSON.stringify(profile)}
 OPPORTUNITIES (JSON): ${JSON.stringify(list.map(o => ({ id: o.id, source: o.source, title: o.title, number: o.number, agency: o.agency, due: o.due, naics: o.naics, setAside: o.set_aside, type: o.type, summary: String(o.summary || '').slice(0, 1500) })))}
 Score each opportunity's pWin: the probability (0-100) that this company wins it AS THE PRIME CONTRACTOR performing all of the work itself, with NO subcontractors, teaming partners or joint venture.
-- requiresSubcontracting = true when the work needs capabilities the company lacks (construction, manufacturing, hardware resale at scale, licensed trades, facilities, bonding, on-site staffing it does not have), or the solicitation mandates subcontracting goals to outside firms that the company cannot meet by self-performing. If true, pWin must be at most 40.
-- setAsideOk = false when a set-aside or certification is required that the profile does not show. Unknown status counts as a gap, lowering pWin.
-- Past-due or closed opportunities get pWin 0. Sources-sought/RFI notices: score the likely follow-on. Grants: score low unless for-profit organizations are eligible and the program fits; recompete forecasts: score the likely follow-on against the incumbent.
-- Weigh NAICS match, scope fit to capabilities, past performance relevance, competition and incumbency signals, size and value, location, and time left. Be conservative; never inflate.
+Build pWin from these points, then apply the caps. Use the full range so better fits clearly rank above worse ones:
+- Scope fit, 0-35: how much of the work the company's stated capabilities cover itself.
+- NAICS match, 0-10: exact code 10, related code 5, none 0.
+- Eligibility, 0-15: full and open, or a set-aside the profile shows it holds, 15; profile silent on size or certifications, 8; requires a status or certification the profile clearly lacks, 0 and setAsideOk false.
+- Past performance, 0-15: similar work in the profile 10-15; profile past performance empty or not similar, 4. An empty profile field is unknown, not a failure; name it as a gap.
+- Competition and incumbency, 0-10: new requirement or no strong incumbent 7-10; entrenched incumbent or brand-name/OEM product 0-3.
+- Size and value, 0-10: within reach of a small firm 8-10; very large or multi-award enterprise vehicle 0-4.
+- Time to respond, 0-5: 3+ weeks 5, 1-3 weeks 3, under a week 1.
+Caps: requiresSubcontracting = true when the work needs capabilities the company lacks (construction, manufacturing, hardware resale at scale, licensed trades, facilities, bonding, on-site staffing it does not have) or mandatory outside subcontracting it can't meet by self-performing; then pWin at most 40. Past-due or closed: 0. Grants: at most 15 unless for-profit organizations are eligible and the program fits. Sources sought / RFI: score the likely follow-on. Recompete forecasts: score the follow-on against the incumbent.
+Reasons and gaps must be specific to the opportunity, not generic.
 Return a JSON array: [{"id":"...","pwin":0,"requiresSubcontracting":false,"setAsideOk":true,"reasons":["up to 3 short fit reasons"],"gaps":["up to 3 short gaps or risks"]}]`;
 }
 

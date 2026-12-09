@@ -35,7 +35,7 @@ export interface SamCache { get(key: string): Promise<Listing[] | null>; put(key
 /**
  * SAM.gov Get Opportunities API (v2), used when a SAM_API_KEY is set. One agent per NAICS code,
  * all running at once, over the last 90 days; keeps only active notices whose response date is ahead.
- * Answers are cached for 6 hours so a rescan doesn't spend the key's daily allowance.
+ * Answers are cached for 6 hours per NAICS code so a rescan, with any keywords, doesn't spend the key's daily allowance.
  */
 export async function searchSam(env: Env, naics: string[], keywords: string, cache?: SamCache): Promise<Listing[]> {
   if (!env.SAM_API_KEY) throw new HttpError(500, 'SAM_API_KEY is not set.');
@@ -44,26 +44,30 @@ export async function searchSam(env: Env, naics: string[], keywords: string, cac
   const today = to.toISOString().slice(0, 10);
   const codes = naics.length ? naics : ['541511'];
   const results = await pool(codes, codes.length, async code => {
-    const key = `v2|${code}|${keywords.toLowerCase()}`;
+    const key = `v3|${code}`;
     const hit = await cache?.get(key).catch(() => null);
     if (hit) return hit;
     const q = new URLSearchParams({ api_key: env.SAM_API_KEY!, postedFrom: mmddyyyy(from), postedTo: mmddyyyy(to), ncode: code, limit: '1000' });
-    if (keywords) q.set('title', keywords);
     const r = await fetch('https://api.sam.gov/opportunities/v2/search?' + q.toString(), { signal: AbortSignal.timeout(45000) });
     const body: any = await r.json().catch(() => ({}));
     const err = samError(r.status, body);
     if (err) throw new HttpError(r.status === 429 ? 429 : 502, err);
     const list = (body.opportunitiesData || []).filter((n: any) => !(n.active && n.active !== 'Yes')).map((n: any) => toListing(n, code));
-    await cache?.put(key, list).catch(() => {});
+    // Empty answers are not cached: an empty page can be a quiet allowance limit.
+    if (list.length) await cache?.put(key, list).catch(() => {});
     return list;
   });
   const failed = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
   if (failed.length === results.length) throw failed[0].reason;
+  // Keywords match any word in the title or description, applied after the cache so one
+  // NAICS search serves every keyword.
+  const words = keywords.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+  const hit = (l: Listing) => !words.length || words.some(w => (l.title + ' ' + (l.detail || '') + ' ' + l.summary).toLowerCase().includes(w));
   const seen = new Set<string>();
   const out: Listing[] = [];
   for (const r of results) if (r.status === 'fulfilled') for (const l of r.value) {
     const id = String((l as any).noticeId || l.number);
-    if (seen.has(id) || (l.due && l.due < today)) continue;
+    if (seen.has(id) || (l.due && l.due < today) || !hit(l)) continue;
     seen.add(id); out.push(l);
   }
   if (failed.length) (out as any).partial = `${failed.length} of ${codes.length} NAICS searches failed: ${String(failed[0].reason?.message || failed[0].reason).slice(0, 160)}`;
