@@ -1,3 +1,4 @@
+import { draftGuidance } from './winplan';
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { markingIn, samAttachments, pdfFromUrl, Attachment } from './sources/attachments';
@@ -235,10 +236,11 @@ export async function draft(env: Env, db: Db, ws: string, id: string, answers: R
   const [req] = await db.select('requirements', `select=*&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
   if (!req) throw new HttpError(409, 'Extract the requirements first.');
   const [prev] = await db.select('drafts', `select=*&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
+  const guide = draftGuidance(prev?.win_plan);
   const merged = { ...(prev?.answers || {}), ...answers };
   const reqs = Object.entries(req.tabs || {}).flatMap(([k, v]: [string, any]) => v.map((x: any) => ({ tab: k, text: x.text, mandatory: x.mandatory })));
   const existing = (prev?.fields || []).map((f: any) => ({ id: f.id, label: f.label, value: f.value }));
-  const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, draftPrompt(o, req.overview, reqs, await profileOf(db, ws), merged, existing, await libraryFor(db, ws)), 16000);
+  const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, draftPrompt(o, req.overview, reqs, await profileOf(db, ws), merged, existing, await libraryFor(db, ws)) + (guide ? '\n' + guide : ''), 16000);
   const fields = (r.fields || []).map((f: any) => ({ id: slug(f.id || f.label), section: String(f.section || 'Other'), label: String(f.label || ''), value: String(f.value || ''), needsInput: !!f.needsInput, question: String(f.question || '') }));
   await db.upsert('drafts', { workspace_id: ws, opportunity_id: id, fields, answers: merged, drafted_at: new Date().toISOString() }, 'workspace_id,opportunity_id');
   if (['new', 'qualify'].includes(o.stage || 'new')) await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'write' });

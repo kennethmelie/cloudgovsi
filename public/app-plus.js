@@ -97,12 +97,31 @@ function taskRows(list) {
 }
 
 /* ---------------- submission extras ---------------- */
+function winPanel(o) {
+  const d = S.drafts[o.id] || {}; const w = d.win_plan;
+  const bar = $('#submit').querySelector('.bar'); if (!bar || $('#winPanel')) return;
+  let h = `<div class="panel" id="winPanel"><h4>Win strategy <small>compliant is not enough: write to how evaluators score</small></h4>`;
+  if (!w) h += `<p class="muted">Before drafting, Claude shreds the instructions and evaluation criteria into an outline that mirrors how evaluators score, sets win themes, and turns features into mission benefits backed by proof you can show. The draft then follows it.</p><div class="bar"><button class="pri" id="runWin">Build win strategy</button><span id="winMsg" class="muted"></span></div>`;
+  else {
+    const ev = w.evaluation || {};
+    h += `<p><b>Mission:</b> ${esc(w.mission || '')}</p>${(w.hotButtons || []).length ? `<p><b>Hot buttons:</b> ${w.hotButtons.map(esc).join(' · ')}</p>` : ''}
+    <p><b>How it is scored:</b> ${esc(ev.basis || 'unknown')}${(ev.factors || []).length ? ' — ' + ev.factors.map(f => `${esc(f.id || '')} ${esc(f.name || '')}${f.importance && f.importance !== 'unknown' ? ` (${esc(f.importance)})` : ''}`).join('; ') : ''}</p>
+    <h5 style="margin:10px 0 4px">Win themes</h5>${(w.themes || []).map(t => `<div class="req"><div><b>${esc(t.id)}</b> ${esc(t.theme)}<small>Discriminator: ${esc(t.discriminator || '')} · Proof: ${esc(t.proof || '')}${(t.appearsIn || []).length ? ' · in ' + t.appearsIn.map(esc).join(', ') : ''}</small></div></div>`).join('')}
+    <h5 style="margin:10px 0 4px">Outline that mirrors the evaluation</h5><div class="scroll"><table class="stack"><thead><tr><th>Section</th><th>Factor</th><th>Pages</th><th>Theme</th><th>Strength to earn</th></tr></thead><tbody>${(w.outline || []).map(x => `<tr><td data-l="Section" class="nm">${esc(x.id)} ${esc(x.heading)}<small>${(x.requirements || []).length} requirement${(x.requirements || []).length === 1 ? '' : 's'}${x.graphic ? ' · graphic: ' + esc(x.graphic) : ''}</small></td><td data-l="Factor">${esc(x.factor || '')}</td><td data-l="Pages">${esc(x.pages || '')}</td><td data-l="Theme">${esc(x.theme || '')}</td><td data-l="Strength">${esc(x.strengthToEarn || '')}</td></tr>`).join('')}</tbody></table></div>
+    <h5 style="margin:10px 0 4px">Feature → benefit → proof</h5><div class="scroll"><table class="stack"><thead><tr><th>Feature</th><th>Benefit to the mission</th><th>Proof</th></tr></thead><tbody>${(w.fbp || []).map(x => `<tr><td data-l="Feature">${esc(x.feature)}</td><td data-l="Benefit">${esc(x.benefit)}</td><td data-l="Proof" ${/NEEDED/.test(x.proof || '') ? 'style="color:var(--orange)"' : ''}>${esc(x.proof)}</td></tr>`).join('')}</tbody></table></div>
+    ${(w.gaps || []).length ? `<p><b>Proof to supply so it scores higher:</b></p><ul>${w.gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+    <div class="bar"><button class="ghost" id="runWin">Rebuild win strategy</button><span id="winMsg" class="muted">${(d.fields || []).length ? 'Re-draft to apply changes to the strategy.' : 'Now have Claude fill the application: it follows this plan.'}</span></div>`;
+  }
+  bar.insertAdjacentHTML('beforebegin', h + '</div>');
+}
+
 function afterSubmit(o) {
+  winPanel(o);
   const d = S.drafts[o.id] || {}; if (!(d.fields || []).length) return;
   const rv = d.review || {};
   const sev = { high: 'var(--red)', medium: 'var(--orange)', low: '#676879' };
-  let h = `<h3 class="sec">Review and export</h3><div class="bar"><button class="pri" id="runReview">${rv.at ? 'Re-run' : 'Run'} proposal risk review</button><button class="ghost" id="expDocx">Download Word response</button><button class="ghost" id="expXlsx">Download compliance matrix (Excel)</button><span id="revMsg" class="muted"></span></div>`;
-  if (rv.at) h += `<div class="panel"><h4>Risk ${esc(rv.riskScore)} / 100 <small>${esc(new Date(rv.at).toLocaleString())}</small></h4><p>${esc(rv.verdict || '')}</p>${(rv.findings || []).map(f => `<div class="req"><div><span class="tag" style="background:${sev[f.severity] || '#676879'}">${esc(f.severity)}</span> ${esc(f.issue)}<small>Fix: ${esc(f.fix)}${f.fieldId ? ' · field ' + esc(f.fieldId) : ''}</small></div></div>`).join('')}${(rv.missingRequirements || []).length ? `<p><b>Not yet answered:</b></p><ul>${rv.missingRequirements.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+  let h = `<h3 class="sec">Review and export</h3><div class="bar"><button class="pri" id="runReview">${rv.at ? 'Re-run' : 'Run'} evaluator review</button><button class="ghost" id="expDocx">Download Word response</button><button class="ghost" id="expXlsx">Download compliance matrix (Excel)</button><span id="revMsg" class="muted"></span></div>`;
+  if (rv.at) h += `<div class="panel"><h4>Risk ${esc(rv.riskScore)} / 100 <small>${esc(new Date(rv.at).toLocaleString())}</small></h4><p>${esc(rv.verdict || '')}</p>${(rv.factors || []).length ? `<div class="scroll"><table class="stack"><thead><tr><th>Factor</th><th>Rating</th><th>Strengths an evaluator can document</th><th>To raise it</th></tr></thead><tbody>${rv.factors.map(f => `<tr><td data-l="Factor" class="nm">${esc(f.factor)}${(f.weaknesses || []).length ? `<small>Weak: ${f.weaknesses.map(esc).join('; ')}</small>` : ''}</td><td data-l="Rating"><span class="tag" style="background:${({ Outstanding: '#037f4c', Good: 'var(--green)', Acceptable: 'var(--orange)', Marginal: 'var(--red)', Unacceptable: 'var(--red)' })[f.rating] || '#676879'}">${esc(f.rating)}</span></td><td data-l="Strengths">${(f.strengths || []).map(x => esc(x.text || x)).join('<br>') || '—'}</td><td data-l="To raise">${esc(f.toRaise || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}${(rv.framing || []).length ? `<p><b>Framing that costs points:</b></p>${rv.framing.map(f => `<div class="req"><div>${esc(f.mistake)}<small>Fix: ${esc(f.fix)}${f.fieldId ? ' · field ' + esc(f.fieldId) : ''}</small></div></div>`).join('')}` : ''}${(rv.findings || []).map(f => `<div class="req"><div><span class="tag" style="background:${sev[f.severity] || '#676879'}">${esc(f.severity)}</span> ${esc(f.issue)}<small>Fix: ${esc(f.fix)}${f.fieldId ? ' · field ' + esc(f.fieldId) : ''}</small></div></div>`).join('')}${(rv.missingRequirements || []).length ? `<p><b>Not yet answered:</b></p><ul>${rv.missingRequirements.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
   $('#submit').insertAdjacentHTML('afterbegin', '');
   const final = [...$('#submit').querySelectorAll('.fld')].pop();
   final ? final.insertAdjacentHTML('beforebegin', h) : $('#submit').insertAdjacentHTML('beforeend', h);
@@ -214,7 +233,8 @@ async function click(e) {
     case 'runPlan': if (o) { msg('Writing the capture plan and counting milestones back from the due date…'); run(t, 'Planning…', () => C.api('plan/' + enc(o.id), 'POST')); } return true;
     case 'runBrief': if (o) { msg('Writing the briefing…'); run(t, 'Writing…', () => C.api('brief/' + enc(o.id), 'POST')); } return true;
     case 'briefDocx': if (o) download('export/' + enc(o.id) + '?format=brief', 'briefing.docx').catch(err => C.note(err.message)); return true;
-    case 'runReview': if (o) { $('#revMsg').textContent = 'Claude is reviewing it like an evaluator…'; run(t, 'Reviewing…', () => C.api('review/' + enc(o.id), 'POST')); } return true;
+    case 'runWin': if (o) { $('#winMsg').textContent = 'Claude is shredding the instructions and criteria and building the themes…'; run(t, 'Building…', () => C.api('winplan/' + enc(o.id), 'POST')); } return true;
+    case 'runReview': if (o) { $('#revMsg').textContent = 'Claude is scoring it factor by factor like an evaluation board…'; run(t, 'Reviewing…', () => C.api('review/' + enc(o.id), 'POST')); } return true;
     case 'expDocx': if (o) download('export/' + enc(o.id) + '?format=docx', 'response.docx').catch(err => { $('#revMsg').textContent = err.message; }); return true;
     case 'expXlsx': if (o) download('export/' + enc(o.id) + '?format=xlsx', 'compliance-matrix.xlsx').catch(err => { $('#revMsg').textContent = err.message; }); return true;
     case 'mCopy': try { await navigator.clipboard.writeText(`Subject: ${$('#mSub').value}\n\n${$('#mBody').value}`); t.textContent = 'Copied'; } catch (x) { $('#mBody').select(); } return true;

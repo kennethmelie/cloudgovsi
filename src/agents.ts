@@ -1,3 +1,4 @@
+import { evaluatorPrompt } from './winplan';
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf } from './pipeline';
@@ -142,12 +143,9 @@ export async function riskReview(env: Env, db: Db, ws: string, id: string) {
   const req = await reqOf(db, ws, id);
   const [d] = await db.select('drafts', `select=fields&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
   if (!d?.fields?.length) throw new HttpError(409, 'Have Claude fill the application first.');
+  const [w] = await db.select('drafts', `select=win_plan&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
   const r = await claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP,
-    `Act as a strict government evaluator doing a red-team review of this draft response. Check every mandatory requirement is answered, find unsupported claims, weak or generic sections, missing forms, page or format risks, and anything that could make it non-responsive.
-OPPORTUNITY: ${JSON.stringify(P(o))}
-REQUIREMENTS: ${JSON.stringify(req?.tabs || {}).slice(0, 30000)}
-DRAFT: ${JSON.stringify(d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value).slice(0, 3000), needsInput: f.needsInput }))).slice(0, 60000)}
-Return JSON: {"riskScore":0-100 (100 = high risk of losing or being non-responsive),"verdict":"one sentence","findings":[{"severity":"high|medium|low","fieldId":"draft field id or empty","issue":"","fix":""}],"missingRequirements":["requirement text not answered"]}`, 8000);
+    evaluatorPrompt(P(o), req?.tabs || {}, w?.win_plan || null, d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value).slice(0, 3000), needsInput: f.needsInput }))), 10000);
   const review = { ...r, at: new Date().toISOString() };
   await db.update('drafts', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { review });
   await db.audit(ws, 'risk-review', `${id}: risk ${r.riskScore}`);

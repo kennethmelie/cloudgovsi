@@ -15,6 +15,7 @@ import { Env, HttpError, Opportunity } from './types';
 import { packageDocs } from './vault';
 import { notify, settingsOf as alertSettings } from './notify';
 import { planOf } from './tenancy';
+import { buildWinPlan } from './winplan';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
@@ -167,7 +168,9 @@ async function prepare(env: Env, db: Db, ws: string, id: string, s: Settings) {
   try {
     const [rq] = await db.select('requirements', `select=opportunity_id&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
     if (!rq) { await extractRequirements(env, db, ws, id); steps.push('requirements'); }
-    const [d] = await db.select('drafts', `select=fields&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
+    const [d] = await db.select('drafts', `select=fields,win_plan&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
+    // Win plan before the draft, so the draft is written to score (Section L/M outline, themes, feature-benefit-proof).
+    if (!d?.win_plan) { try { await buildWinPlan(env, db, ws, id); steps.push('win plan'); } catch (e) { console.error('win plan', id, e); } }
     if (!d?.fields?.length) { await draft(env, db, ws, id, {}); steps.push('draft'); }
     // Review and runbook run side by side.
     const [rv, rb] = await Promise.allSettled([riskReview(env, db, ws, id), (async () => {
