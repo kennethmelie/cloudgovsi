@@ -31,12 +31,12 @@ Not covered (they need licensed data or account logins): 1.4M-contractor teaming
 
 | Layer | Service |
 |---|---|
-| Web app and API | Cloudflare Worker `cloudgovsi` with static assets |
+| Website and app | Cloudflare Worker `cloudgovsi`: public site at https://cloudgovsi.com, app at https://cloudgovsi.com/app/ |
 | Reading SAM.gov, NJSTART, Public Purchase and solicitation pages | Cloudflare Browser Rendering, public pages only |
 | Daily scan | Cloudflare Cron Trigger, 6:17 AM Eastern |
 | Document hub files | Cloudflare R2 bucket `cloudgovsi-docs` |
-| Alerts | Cloudflare Email Routing send binding, from `alerts@in.cloudonesoftware.com` |
-| Public Purchase and IonWave bid emails | Cloudflare Email Routing to the Worker, `bids@in.cloudonesoftware.com` |
+| Alerts | Cloudflare Email Routing send binding, from `alerts@cloudgovsi.com` |
+| Public Purchase and IonWave bid emails | Cloudflare Email Routing to the Worker, `bids@cloudgovsi.com` |
 | Database, sign-in | Supabase project `dnaevwrtftxgdgnhiyqf` (US East) |
 | AI | Claude API |
 | Code | GitHub `cloudgovsi`, deployed by Cloudflare Workers Builds |

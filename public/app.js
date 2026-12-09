@@ -179,7 +179,7 @@ function showGate() { $('#app').hidden = true; $('#gate').hidden = false; }
 function showApp() { $('#gate').hidden = true; $('#app').hidden = false; load().catch(e => note(e.message)); }
 $('#signin').addEventListener('submit', async e => {
   e.preventDefault(); const email = $('#email').value.trim();
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, shouldCreateUser: true } });
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/app/', shouldCreateUser: true } });
   $('#gateMsg').textContent = error ? error.message : 'Check ' + email + ' for the sign-in link.';
 });
 

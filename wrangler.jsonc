@@ -4,8 +4,13 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/api/*", "/mcp"] },
   "browser": { "binding": "BROWSER" },
+  // Public site at cloudgovsi.com, app at cloudgovsi.com/app. Cloudflare creates the DNS records on deploy.
+  "routes": [
+    { "pattern": "cloudgovsi.com", "custom_domain": true },
+    { "pattern": "www.cloudgovsi.com", "custom_domain": true }
+  ],
   // Document hub files (past performance, resumes, prior proposals).
   "r2_buckets": [{ "binding": "DOCS", "bucket_name": "cloudgovsi-docs" }],
   // Alert email, sent only to addresses verified in Cloudflare Email Routing.
@@ -20,11 +25,11 @@
     "CLAUDE_MODEL_DEEP": "claude-opus-5-5",
     "DEFAULT_WORKSPACE_ID": "6c0d1a5e-7c1a-4c2b-9a51-0c10d6f0a001",
     // Public Purchase bid emails arrive here through Cloudflare Email Routing.
-    "INBOUND_ADDRESS": "bids@in.cloudonesoftware.com",
+    "INBOUND_ADDRESS": "bids@cloudgovsi.com",
     // Besides Public Purchase itself, only these addresses may forward bid emails in.
     "INBOUND_OWNER_ADDRESSES": "kmelie@cloudonesoftware.com,kennethmelie@gmail.com",
     // Alerts are sent from this address on the Email Routing subdomain.
-    "ALERT_FROM": "alerts@in.cloudonesoftware.com"
+    "ALERT_FROM": "alerts@cloudgovsi.com"
   }
   // Secrets (set in the Cloudflare dashboard, never in this file):
   //   ANTHROPIC_API_KEY, SUPABASE_SERVICE_ROLE_KEY

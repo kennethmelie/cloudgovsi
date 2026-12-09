@@ -3,97 +3,223 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow">
-<title>CloudGovSI</title>
+<title>CloudGovSI — win government contracts as the prime</title>
+<meta name="description" content="CloudGovSI finds federal, state and local opportunities, scores your chance of winning as the prime contractor, breaks every solicitation into requirements and drafts the response. You review and submit.">
+<link rel="canonical" href="https://cloudgovsi.com/">
+<meta property="og:title" content="CloudGovSI">
+<meta property="og:description" content="Find, qualify and win government contracts as the prime contractor.">
+<meta property="og:url" content="https://cloudgovsi.com/">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230073ea'/%3E%3Cpath d='M8 20l5-5 4 4 7-8' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14162b);--ink:light-dark(#1f2130,#e9ebf5);--mute:light-dark(#5d6075,#a9adc8);--line:light-dark(#dfe2ee,#33385e);--panel:light-dark(#f5f6fb,#1d2142);--navy:#0b1437;--blue:#0073ea;--green:#00c875;--orange:#fdab3d;--red:#df2f4a;--purple:#a25ddc;--sky:#579bfc}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+a{color:var(--blue)}
+.wrap{max-width:1200px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+nav.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--ink);text-decoration:none;letter-spacing:-.01em}
+.logo i{width:28px;height:28px;border-radius:7px;background:conic-gradient(var(--red) 0 25%,var(--orange) 0 50%,var(--green) 0 75%,var(--blue) 0);display:block}
+nav.top .links{display:flex;gap:22px;margin-left:auto;align-items:center}
+nav.top .links a{color:var(--ink);text-decoration:none;font-weight:500;font-size:15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:8px;font-weight:700;font-size:16px;text-decoration:none;border:2px solid transparent;white-space:nowrap}
+.btn.pri{background:var(--blue);color:#fff}
+.btn.pri:hover{background:#0060c2}
+.btn.ghost{border-color:currentColor;color:inherit}
+nav.top .btn{min-height:40px;padding:0 16px;font-size:15px}
+nav.top .links a.btn{color:#fff}
+.hero{background:var(--navy);color:#fff;padding-block:clamp(48px,7vw,96px)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center}
+.hero h1{font-size:clamp(38px,4.4vw,56px);line-height:1.04;letter-spacing:-.025em;margin:0 0 18px;font-weight:800}
+.hero p.lede{font-size:19px;color:#c9d0ee;margin:0 0 28px;max-width:34em}
+.hero .cta{display:flex;flex-wrap:wrap;gap:12px}
+.hero small{display:block;margin-top:18px;color:#9aa4cf;font-size:14px}
+.board{background:#fff;color:#1f2130;border-radius:14px;box-shadow:0 30px 60px -20px #0009;overflow:hidden;font-size:14px}
+.board .bar{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid #e6e9f2}
+.board .bar b{font-size:16px}
+.dial{margin-left:auto;display:flex;align-items:center;gap:10px;font-weight:700;color:#5d6075;font-size:13px}
+.dial span{display:block;width:110px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--orange),var(--green));position:relative}
+.dial span::after{content:"";position:absolute;left:50%;top:-6px;width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--blue)}
+.dial em{font-style:normal;color:var(--blue);font-size:22px;font-weight:800}
+.grp{padding:8px 16px 4px;font-weight:700;font-size:13px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 96px 120px;gap:10px;align-items:center;padding:8px 16px;border-top:1px solid #f0f2f8}
+.row div:first-child{border-left:5px solid var(--c);padding-left:10px;line-height:1.3}
+.row div:first-child small{display:block;color:#7a7d92;font-size:12px}
+.pill{color:#fff;font-weight:600;font-size:12px;text-align:center;padding:6px 4px;border-radius:4px;white-space:nowrap}
+.pw{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:6px;align-items:center}
+.pw i{display:block;height:8px;border-radius:4px;background:#eceef6;overflow:hidden}
+.pw i::after{content:"";display:block;height:100%;width:var(--w);background:var(--g)}
+.pw b{text-align:right;font-variant-numeric:tabular-nums}
+.sample{font-size:12px;color:#9aa4cf;margin-top:10px;text-align:right}
+section{padding-block:clamp(56px,7vw,96px)}
+h2{font-size:clamp(30px,3.6vw,42px);line-height:1.1;letter-spacing:-.02em;margin:0 0 14px}
+.sub{color:var(--mute);font-size:19px;max-width:40em;margin:0 0 36px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-radius:12px;overflow:hidden}
+.flow div{padding:22px 18px;color:#fff;min-height:210px}
+.flow div:nth-child(1){background:var(--sky)}.flow div:nth-child(2){background:var(--purple)}.flow div:nth-child(3){background:#e8a02e}.flow div:nth-child(4){background:#00a862}.flow div:nth-child(5){background:#037f4c}
+.flow b{display:block;font-size:22px;margin-bottom:8px}
+.flow p{margin:0;font-size:15px;line-height:1.5;color:#ffffffe6}
+.sources{background:var(--panel)}
+.srcgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.src{background:var(--bg);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:10px;padding:18px}
+.src b{font-size:18px;display:block;margin-bottom:4px}
+.src p{margin:0;color:var(--mute);font-size:15px}
+.feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 36px}
+.feat h3{margin:0 0 6px;font-size:19px;display:flex;align-items:center;gap:10px}
+.feat h3::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--c,var(--blue));flex:none}
+.feat p{margin:0;color:var(--mute);font-size:16px}
+.prime{background:var(--navy);color:#fff}
+.prime .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
+.prime .sub{color:#c9d0ee}
+.gauge{display:grid;gap:12px}
+.gauge div{display:grid;grid-template-columns:150px minmax(0,1fr) 52px;gap:12px;align-items:center;font-size:15px}
+.gauge i{display:block;height:16px;border-radius:5px;background:#ffffff1f;overflow:hidden}
+.gauge i::after{content:"";display:block;height:100%;width:var(--w);background:var(--g)}
+.gauge b{text-align:right;font-variant-numeric:tabular-nums}
+.gauge .line{grid-column:2;border-left:2px dashed #fff;height:0}
+.trust{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.trust div{border:1px solid var(--line);border-radius:10px;padding:18px}
+.trust b{display:block;margin-bottom:6px;font-size:17px}
+.trust p{margin:0;color:var(--mute);font-size:15px}
+.company{background:var(--panel)}
+.company .wrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:48px;align-items:start}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;font-size:16px;margin:0}
+.facts dt{color:var(--mute)}
+.facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.cta-band{background:var(--blue);color:#fff;text-align:center}
+.cta-band h2{color:#fff}
+.cta-band .sub{color:#e3eeff;margin-inline:auto}
+.cta-band .btn.pri{background:#fff;color:var(--blue)}
+footer{border-top:1px solid var(--line);padding-block:28px;color:var(--mute);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+@media(max-width:960px){.hero .wrap,.prime .wrap,.company .wrap{grid-template-columns:1fr}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div:last-child{grid-column:span 2}.flow div{min-height:0}.feats,.srcgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.trust{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){nav.top .links a:not(.btn){display:none}.feats,.srcgrid,.trust,.flow{grid-template-columns:1fr}.flow div:last-child{grid-column:auto}.row{grid-template-columns:minmax(0,1fr) 84px}.row .pill{display:none}.dial span{width:70px}.gauge div{grid-template-columns:100px minmax(0,1fr) 44px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
 </head>
 <body>
-<div class="gate" id="gate" hidden>
-  <form id="signin">
-    <div class="logo" style="padding:0"><i></i><div>CloudGovSI<small>CloudOneSoftware capture</small></div></div>
-    <h1>Sign in</h1>
-    <p style="margin:0;color:var(--mute)">We email you a sign-in link. Only invited addresses get in.</p>
-    <input type="email" id="email" required placeholder="you@cloudonesoftware.com" autocomplete="email">
-    <button class="pri" type="submit">Email me a link</button>
-    <div id="gateMsg" style="color:var(--mute);font-size:14px"></div>
-  </form>
-</div>
+<nav class="top"><div class="wrap">
+  <a class="logo" href="/"><i></i>CloudGovSI</a>
+  <div class="links"><a href="#how">How it works</a><a href="#features">Features</a><a href="#security">Security</a><a href="#company">Company</a><a class="btn pri" href="/app/">Sign in</a></div>
+</div></nav>
 
-<div class="app" id="app" hidden>
-  <nav class="rail" id="rail">
-    <div class="logo"><i></i><div>CloudGovSI<small>CloudOneSoftware capture</small></div></div>
-    <button class="nav on" data-v="board"><b style="background:var(--blue)"></b>Pursuit board<span class="ct" id="ctBoard"></span></button>
-    <button class="nav" data-v="discover"><b style="background:var(--green)"></b>Discover</button>
-    <button class="nav" data-v="contract"><b style="background:var(--orange)"></b>Requirements</button>
-    <button class="nav" data-v="submit"><b style="background:var(--purple)"></b>Submission</button>
-    <button class="nav" data-v="calendar"><b style="background:#ff7575"></b>Calendar &amp; tasks<span class="ct" id="ctTasks"></span></button>
-    <button class="nav" data-v="recompetes"><b style="background:#784bd1"></b>Recompetes</button>
-    <button class="nav" data-v="reports"><b style="background:#037f4c"></b>Reports</button>
-    <button class="nav" data-v="docs"><b style="background:#ffcb00"></b>Document hub</button>
-    <button class="nav" data-v="profile"><b style="background:var(--sky)"></b>Capture profile</button>
-    <button class="nav" data-v="settings"><b style="background:#333"></b>Alerts &amp; integrations</button>
-    <button class="nav" data-v="ledger"><b style="background:var(--grey)"></b>Audit ledger</button>
-    <div class="who"><span id="whoEmail"></span><br><button class="ghost copy" id="signout" style="margin-top:6px">Sign out</button></div>
-  </nav>
-  <main>
-    <header class="top">
-      <div><h1 id="vt">Pursuit board</h1><p id="vs"></p></div>
-      <div class="dial">
-        <label for="pwin">Minimum pWin</label>
-        <input type="range" id="pwin" min="70" max="100" step="1" value="85">
-        <output id="pwinOut" for="pwin">85%</output>
-        <div class="sub">Prime contractor, no subcontracting</div>
-      </div>
-    </header>
+<header class="hero"><div class="wrap">
+  <div>
+    <h1>Win government contracts as the prime.</h1>
+    <p class="lede">CloudGovSI searches federal, state and local bids every morning, scores your chance of winning without subcontractors, breaks each solicitation into its requirements and drafts the response. You review it and press submit.</p>
+    <div class="cta"><a class="btn pri" href="/app/">Sign in</a><a class="btn ghost" href="mailto:contact@cloudonesoftware.com?subject=CloudGovSI%20access">Request access</a></div>
+    <small>Access by invitation · contact@cloudonesoftware.com</small>
+  </div>
+  <div>
+    <div class="board" role="img" aria-label="Example CloudGovSI pursuit board with opportunities scored by pWin">
+      <div class="bar"><b>Pursuit board</b><div class="dial">Minimum pWin <span></span><em>85%</em></div></div>
+      <div class="grp" style="color:#579bfc">New match</div>
+      <div class="row" style="--c:#579bfc"><div>Cloud records management system<small>Sample city · Public Purchase · due in 21 days</small></div><span class="pill" style="background:#00c875">Self-perform</span><div class="pw" style="--w:92%;--g:#00c875"><i></i><b>92%</b></div></div>
+      <div class="row" style="--c:#579bfc"><div>Software assurance and code review services<small>Sample agency · SAM.gov · due in 34 days</small></div><span class="pill" style="background:#00c875">Self-perform</span><div class="pw" style="--w:88%;--g:#00c875"><i></i><b>88%</b></div></div>
+      <div class="grp" style="color:#fdab3d">Writing</div>
+      <div class="row" style="--c:#fdab3d"><div>Learning platform hosting and support<small>Sample university · IonWave · due in 12 days</small></div><span class="pill" style="background:#00c875">Self-perform</span><div class="pw" style="--w:86%;--g:#00c875"><i></i><b>86%</b></div></div>
+      <div class="grp" style="color:#a25ddc">Below the bar</div>
+      <div class="row" style="--c:#c4c4c4"><div>Data center construction and cabling<small>Sample state agency · NJSTART</small></div><span class="pill" style="background:#df2f4a">Needs subs</span><div class="pw" style="--w:31%;--g:#df2f4a"><i></i><b>31%</b></div></div>
+    </div>
+    <div class="sample">Illustration with sample rows</div>
+  </div>
+</div></header>
 
-    <section class="view" id="v-board">
-      <div id="note" class="banner" hidden></div>
-      <div class="bar" id="boardTools"></div>
-      <div class="bar">
-        <label class="chk"><input type="checkbox" id="onlyMatch" checked> Show only matches at or above the bar</label>
-        <span class="grow"></span>
-        <button class="ghost" id="rescore">Re-score all</button>
-        <button class="pri" data-go="discover">Find opportunities</button>
-      </div>
-      <div id="board"></div>
-    </section>
+<section id="how"><div class="wrap">
+  <h2>From notice to submission in one board.</h2>
+  <p class="sub">Each opportunity moves through five steps. Claude does the reading and the first drafts. Every decision and every submission stays with you.</p>
+  <div class="flow">
+    <div><b>1 · Find</b><p>SAM.gov, NJSTART and Grants.gov are read every morning. Public Purchase and IonWave bid notices arrive by email. Recompetes come from USAspending.</p></div>
+    <div><b>2 · Qualify</b><p>Each one gets a pWin as the prime contractor, a go / no-go review across nine weighted criteria, and market intel on past awards and incumbents.</p></div>
+    <div><b>3 · Plan</b><p>Win themes, discriminators and risks, with milestones counted back from the due date and tasks for your team.</p></div>
+    <div><b>4 · Write</b><p>Every requirement on its own tab. Claude fills the response from your capture profile and past work, and asks you for anything only you know.</p></div>
+    <div><b>5 · Submit</b><p>Red-team review, Word and Excel exports, then you submit on the portal and record the confirmation.</p></div>
+  </div>
+</div></section>
 
-    <section class="view" id="v-discover" hidden>
-      <div class="cards" id="srcCards"></div>
-      <div class="grid2">
-        <div>
-          <div class="field"><label>NAICS codes for SAM.gov</label><div id="naicsBox" class="bar"></div></div>
-          <div class="field"><label for="kw">Keywords for SAM.gov titles (optional)</label><input id="kw" placeholder="cloud"></div>
-          <div class="bar"><button class="pri" id="scanAll">Scan SAM.gov, NJSTART and Grants.gov</button></div>
-          <div class="log" id="scanLog">SAM.gov, NJSTART and Grants.gov are scanned every morning at 6:17 AM Eastern, with amendment checks, reminders and a digest. Public Purchase and IonWave bids land whenever their emails arrive.</div>
-        </div>
-        <div>
-          <div class="field"><label for="addUrl">Add one solicitation by link</label><input id="addUrl" placeholder="https://sam.gov/opp/…/view"></div>
-          <div class="field"><label for="addTxt">Or paste the solicitation text</label><textarea id="addTxt"></textarea></div>
-          <div class="field"><label for="addSrc">Source</label><select id="addSrc"><option>SAM.gov</option><option>NJSTART</option><option>Public Purchase</option><option>IonWave</option></select></div>
-          <button class="pri" id="addBtn">Read and score</button>
-        </div>
-      </div>
-    </section>
+<section class="sources"><div class="wrap">
+  <h2>The sources that matter, without the logins.</h2>
+  <p class="sub">CloudGovSI never signs in to a procurement portal for you. It reads public searches and the bid emails you already receive.</p>
+  <div class="srcgrid">
+    <div class="src" style="--c:#0073ea"><b>SAM.gov</b><p>Active federal notices for your NAICS codes, read each morning.</p></div>
+    <div class="src" style="--c:#00c875"><b>NJSTART</b><p>New Jersey open bids from the public bid search.</p></div>
+    <div class="src" style="--c:#037f4c"><b>Grants.gov</b><p>Forecasted and posted federal grants open to for-profit firms.</p></div>
+    <div class="src" style="--c:#a25ddc"><b>Public Purchase</b><p>State and local bids from the daily notices you forward in.</p></div>
+    <div class="src" style="--c:#ff642e"><b>IonWave agencies</b><p>University and agency eBid notices, such as KU eBids.</p></div>
+    <div class="src" style="--c:#784bd1"><b>USAspending</b><p>Past awards, incumbents, price ranges and contracts coming up for recompete.</p></div>
+  </div>
+</div></section>
 
-    <section class="view" id="v-contract" hidden><div id="contract"></div></section>
-    <section class="view" id="v-submit" hidden><div id="submit"></div></section>
-    <section class="view" id="v-profile" hidden><div id="profile"></div></section>
-    <section class="view" id="v-calendar" hidden><div id="calendar"></div></section>
-    <section class="view" id="v-recompetes" hidden><div id="recompetes"></div></section>
-    <section class="view" id="v-reports" hidden><div id="reports"></div></section>
-    <section class="view" id="v-docs" hidden><div id="docs"></div></section>
-    <section class="view" id="v-settings" hidden><div id="settings"></div></section>
-    <section class="view" id="v-ledger" hidden>
-      <div class="bar"><span class="grow" id="ledState"></span><button class="ghost" id="ledCsv">Export CSV</button><button class="ghost" id="verify">Verify chain</button></div>
-      <div id="ledger"></div>
-    </section>
-  </main>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/app.js"></script>
-<script src="/app-plus.js"></script>
+<section id="features"><div class="wrap">
+  <h2>Everything a small prime needs to bid well.</h2>
+  <p class="sub">Built for firms that do the work themselves and want to bid only where they can win.</p>
+  <div class="feats">
+    <div class="feat" style="--c:#0073ea"><h3>Prime-only pWin</h3><p>Scores assume you self-perform. Anything that needs subcontractors is capped and flagged. Set your bar from 70 to 100 percent.</p></div>
+    <div class="feat" style="--c:#a25ddc"><h3>Go / no-go agent</h3><p>Nine weighted criteria, a clear recommendation and the conditions that would have to be true to bid.</p></div>
+    <div class="feat" style="--c:#784bd1"><h3>Market intel</h3><p>Comparable past awards, the likely incumbent, top competitors and a price range, from USAspending.gov.</p></div>
+    <div class="feat" style="--c:#fdab3d"><h3>Requirement tabs</h3><p>Eligibility, technical, forms, pricing, past performance, personnel and submission, plus a full compliance matrix.</p></div>
+    <div class="feat" style="--c:#00c875"><h3>Claude-filled responses</h3><p>Drafts from your profile and document library. Where a fact is missing, it asks you instead of guessing.</p></div>
+    <div class="feat" style="--c:#df2f4a"><h3>Red-team review</h3><p>Checks the draft like an evaluator would: unanswered requirements, weak sections, missing forms.</p></div>
+    <div class="feat" style="--c:#579bfc"><h3>Kanban, calendar, tasks</h3><p>Monday-style boards, milestones, owners, notes and a calendar of every deadline.</p></div>
+    <div class="feat" style="--c:#037f4c"><h3>Amendment watch</h3><p>Tracked solicitations are re-checked each morning, with a summary of what changed and what to do.</p></div>
+    <div class="feat" style="--c:#333"><h3>Alerts and integrations</h3><p>Morning digest, deadline reminders, Slack, Teams, webhooks, a REST API and an MCP server for Claude.</p></div>
+  </div>
+</div></section>
+
+<section class="prime"><div class="wrap">
+  <div>
+    <h2>Bid where you can win on your own.</h2>
+    <p class="sub">Most tools rank opportunities by keyword match. CloudGovSI asks a harder question: can your company win this as the prime contractor, with your own people and past performance? If not, it says so, and you stop spending hours on bids you would have to team for.</p>
+    <a class="btn pri" href="/app/" style="background:#fff;color:var(--navy)">Open CloudGovSI</a>
+  </div>
+  <div class="gauge" role="img" aria-label="Example: four opportunities, two above an 85 percent bar">
+    <div><span>IT help desk</span><i style="--w:93%;--g:var(--green)"></i><b>93%</b></div>
+    <div><span>Cloud migration</span><i style="--w:87%;--g:var(--green)"></i><b>87%</b></div>
+    <div><span>Network refresh</span><i style="--w:64%;--g:var(--orange)"></i><b>64%</b></div>
+    <div><span>Facility build-out</span><i style="--w:22%;--g:var(--red)"></i><b>22%</b></div>
+    <div><span style="color:#9aa4cf;font-size:13px">Your bar: 85%</span><i style="--w:85%;--g:#ffffff55"></i><b></b></div>
+  </div>
+</div></section>
+
+<section id="security"><div class="wrap">
+  <h2>Built to be trusted with bid content.</h2>
+  <p class="sub">Your pipeline, drafts and documents stay in your workspace. A person approves everything that leaves it.</p>
+  <div class="trust">
+    <div><b>You submit</b><p>CloudGovSI never presses submit, signs, certifies or emails a contracting officer for you.</p></div>
+    <div><b>Workspace isolation</b><p>Row-level security on every table. Owners, editors and viewers.</p></div>
+    <div><b>Audit ledger</b><p>Every scan, score, draft and submission in a hash-chained log you can verify and export.</p></div>
+    <div><b>No portal passwords</b><p>No logins stored for SAM.gov, NJSTART, Public Purchase or IonWave.</p></div>
+  </div>
+</div></section>
+
+<section class="company" id="company"><div class="wrap">
+  <div>
+    <h2>From CloudOneSoftware.</h2>
+    <p class="sub" style="margin-bottom:0">CloudGovSI is built and used by CloudOneSoftware LLC, a Jersey City software company working in AI platforms, cloud applications and software assurance since 2013. We built it to find and win our own government work, and we use it every day.</p>
+  </div>
+  <dl class="facts">
+    <dt>Company</dt><dd>Cloud One Software Limited Liability Company</dd>
+    <dt>UEI</dt><dd>VEPMXR1NPUL7</dd>
+    <dt>CAGE</dt><dd>7H8R3</dd>
+    <dt>NAICS</dt><dd>541511, 541512, 541519, 518210, 611420</dd>
+    <dt>Registered</dt><dd>SAM.gov, NJSTART</dd>
+    <dt>Contact</dt><dd><a href="mailto:contact@cloudonesoftware.com">contact@cloudonesoftware.com</a></dd>
+  </dl>
+</div></section>
+
+<section class="cta-band"><div class="wrap">
+  <h2>Start with your next bid.</h2>
+  <p class="sub">Access is by invitation while we onboard our first users.</p>
+  <a class="btn pri" href="mailto:contact@cloudonesoftware.com?subject=CloudGovSI%20access">Request access</a>
+</div></section>
+
+<footer><div class="wrap">
+  <span>© 2026 Cloud One Software LLC · Jersey City, New Jersey</span>
+  <span><a href="/app/">Sign in</a> · <a href="mailto:contact@cloudonesoftware.com">contact@cloudonesoftware.com</a> · <a href="https://cloudonesoftware.com">cloudonesoftware.com</a></span>
+</div></footer>
 </body>
 </html>

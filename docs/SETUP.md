@@ -1,89 +1,68 @@
 # CloudGovSI setup
 
-CloudGovSI never signs in anywhere. SAM.gov and NJSTART are read from their public search pages. Public Purchase and IonWave bids arrive through their bid-notice emails. Every result links straight to its listing.
+- Website: https://cloudgovsi.com
+- App: https://cloudgovsi.com/app/
 
-The database is already built and holds the CloudOneSoftware profile and the first NJSTART opportunity. These steps connect the code, the hosting and the keys. Each step is a link and a few clicks.
+CloudGovSI never signs in to a procurement portal. SAM.gov, NJSTART and Grants.gov are read from their public searches. Public Purchase and IonWave bids arrive by email.
 
-## 1. Create the GitHub repository
+The code is on GitHub at https://github.com/kennethmelie/cloudgovsi. The Supabase database is built and holds the CloudOneSoftware profile.
 
-1. Open https://github.com/new
-2. Repository name: `cloudgovsi`
-3. Choose **Private**. Leave README, .gitignore and license unticked.
-4. Click **Create repository**.
-5. Tell Claude "repo created". Claude pushes the code.
-
-## 2. Switch Supabase sign-in tokens to RS256
-
-1. Open https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/settings/jwt
-2. Under **JWT Signing Keys**, click **Create standby key**, choose **RSA (RS256)**, then **Rotate keys**.
-
-## 3. Set the sign-in link address
-
-Do this after step 4 gives you the site address.
-
-1. Open https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/auth/url-configuration
-2. **Site URL**: your CloudGovSI address, for example `https://cloudgovsi.YOUR-SUBDOMAIN.workers.dev`
-3. Add the same address under **Redirect URLs**. Save.
-
-## 4. Deploy on Cloudflare from GitHub
+## 1. Deploy on Cloudflare from GitHub
 
 1. Open https://dash.cloudflare.com/?to=/:account/workers-and-pages/create
-2. Choose **Import a repository**, connect GitHub if asked, and pick `cloudgovsi`.
-3. Build command: `npm ci`
-4. Deploy command: `npx wrangler deploy`
-5. Click **Save and Deploy**. Every push to `main` deploys again on its own.
+2. Click **Continue with GitHub** and pick `kennethmelie/cloudgovsi`.
+3. Project name: `cloudgovsi`. Build command: `npm ci`. Deploy command: `npx wrangler deploy`.
+4. Click **Create and deploy**.
 
-Browser Rendering and Cron Triggers need the Workers Paid plan.
+The deploy attaches `cloudgovsi.com` and `www.cloudgovsi.com` and creates their DNS records. If it fails with "a DNS record already exists", open https://dash.cloudflare.com/?to=/:account/cloudgovsi.com/dns/records, delete the parking `A`, `AAAA` or `CNAME` records for `cloudgovsi.com` and `www`, then click **Retry deployment**.
 
-## 5. Add the secrets
+Every later push to `main` deploys on its own. Browser Rendering and Cron Triggers need the Workers Paid plan.
 
-Open the Worker: https://dash.cloudflare.com/?to=/:account/workers/services/view/cloudgovsi/production/settings
-Under **Variables and Secrets**, click **Add**, choose **Secret**, and add each one:
+## 2. Add the secrets
+
+1. Open https://dash.cloudflare.com/?to=/:account/workers/services/view/cloudgovsi/production/settings
+2. Under **Variables and Secrets**, click **Add**, choose **Secret**, and add each one:
 
 | Name | Where to get it |
 |---|---|
 | `ANTHROPIC_API_KEY` | https://console.anthropic.com/settings/keys |
-| `SAM_API_KEY` | Optional. Without it, scans read the public sam.gov search. With it, scans use the official API: https://sam.gov/profile/details → Public API Key |
-| `SUPABASE_SERVICE_ROLE_KEY` | https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/settings/api-keys → Secret key (used only by the morning scan) |
+| `SUPABASE_SERVICE_ROLE_KEY` | https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/settings/api-keys → Secret key (used only by the morning run) |
+| `SAM_API_KEY` | Optional. https://sam.gov/profile/details → Public API Key. Without it, scans read the public sam.gov search. |
 
-## 6. Connect Public Purchase and IonWave by email
+3. Click **Deploy**.
 
-CloudGovSI gets its own address, `bids@in.cloudonesoftware.com`, on a subdomain, so your main cloudonesoftware.com mailbox and its settings stay untouched.
+## 3. Supabase sign-in
 
-1. Open https://dash.cloudflare.com/?to=/:account/:zone/email/routing/settings and pick **cloudonesoftware.com**.
-2. Under **Subdomains**, click **Add subdomain**, enter `in`, and click **Add records and enable**.
-3. Open https://dash.cloudflare.com/?to=/:account/:zone/email/routing/routes and click **Create address**.
-4. Custom address: `bids@in.cloudonesoftware.com`
-5. Action: **Send to a Worker**. Destination: `cloudgovsi`. Click **Save**.
-6. Point the bid notices at CloudGovSI. For each service, either change the notification email in your vendor account to `bids@in.cloudonesoftware.com`, or keep your own address and add a mailbox rule that forwards its notices there:
+1. Open https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/settings/jwt. Click **Create standby key**, choose **RSA (RS256)**, then **Rotate keys**.
+2. Open https://supabase.com/dashboard/project/dnaevwrtftxgdgnhiyqf/auth/url-configuration
+   - Site URL: `https://cloudgovsi.com/app/`
+   - Redirect URLs: add `https://cloudgovsi.com/app/` and `https://www.cloudgovsi.com/app/`
+   - Click **Save**.
+
+## 4. Email: bid notices in, alerts out
+
+1. Open https://dash.cloudflare.com/?to=/:account/cloudgovsi.com/email/routing/overview and click **Enable Email Routing**, then **Add records and enable**.
+2. Open https://dash.cloudflare.com/?to=/:account/cloudgovsi.com/email/routing/routes
+   - **Destination addresses** → **Add destination address** → `kmelie@cloudonesoftware.com`. Click the link in the email Cloudflare sends. Alerts can only go to verified addresses.
+   - **Custom addresses** → **Create address** → `bids` → Action **Send to a Worker** → `cloudgovsi` → **Save**.
+3. Point your bid notices at `bids@cloudgovsi.com`. Either change the notification email in each vendor account, or keep your address and forward their mail there:
    - Public Purchase: mail from `publicpurchase.com`
-   - IonWave agencies, such as University of Kansas eBids: mail from `kuebids@customer.ionwave.net` (any `@customer.ionwave.net` sender is accepted)
+   - IonWave agencies, such as KU eBids: mail from `kuebids@customer.ionwave.net`
 
-CloudGovSI accepts mail only from Public Purchase, IonWave, or `kmelie@cloudonesoftware.com` and `kennethmelie@gmail.com`, only when it passes SPF or DKIM, and only when it is a Public Purchase or IonWave notice. Everything else is rejected. It never replies.
+CloudGovSI accepts mail only from Public Purchase, IonWave, `kmelie@cloudonesoftware.com` or `kennethmelie@gmail.com`, and only when it passes SPF or DKIM. It never replies. Alerts are sent from `alerts@cloudgovsi.com`.
 
-## 7. Turn on alerts
+## 5. Sign in
 
-The morning digest and deadline reminders are emailed from `alerts@in.cloudonesoftware.com`. Cloudflare only delivers them to addresses you have verified.
-
-1. Open https://dash.cloudflare.com/?to=/:account/:zone/email/routing/routes and pick **cloudonesoftware.com**.
-2. Under **Destination addresses**, click **Add destination address**, enter `kmelie@cloudonesoftware.com`, and click the link in the email Cloudflare sends.
-3. In CloudGovSI, open **Alerts & integrations**, check the alert email, add Slack or Teams webhooks if you want them, and click **Send a test alert**.
-
-## 8. Connect Claude through MCP (optional)
-
-1. In CloudGovSI, open **Alerts & integrations**, type a key name such as `Claude desktop`, and click **Create API key**. Copy the key; it is shown once.
-2. In Claude, open https://claude.ai/settings/connectors and click **Add custom connector**.
-3. Name: `CloudGovSI`. URL: your CloudGovSI address followed by `/mcp`. Add the header `Authorization` with the value `Bearer ` followed by the key.
-
-## 9. Sign in
-
-1. Open your CloudGovSI address.
+1. Open https://cloudgovsi.com/app/
 2. Enter `kmelie@cloudonesoftware.com` or `kennethmelie@gmail.com`. Both are invited as owners.
 3. Click the link in the email.
+4. Open **Alerts & integrations** and click **Send a test alert**.
 
-## Optional: custom domain
+## 6. Connect Claude through MCP (optional)
 
-Worker → **Settings** → **Domains & Routes** → **Add** → **Custom domain**, then enter the domain (for example `app.cloudgovsi.com`). Update step 3 with the new address.
+1. In CloudGovSI, open **Alerts & integrations**, type a key name such as `Claude desktop`, and click **Create API key**. Copy it; it is shown once.
+2. Open https://claude.ai/settings/connectors and click **Add custom connector**.
+3. Name: `CloudGovSI`. URL: `https://cloudgovsi.com/mcp`. Header `Authorization`, value `Bearer ` followed by the key.
 
 ## Invite a teammate
 
