@@ -16,10 +16,17 @@
   <form id="signin">
     <div class="logo" style="padding:0"><div><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"><small>CloudOneSoftware capture</small></div></div>
     <h1>Sign in</h1>
-    <p style="margin:0;color:var(--mute)">We email you a sign-in link. Only invited addresses get in.</p>
+    <p style="margin:0;color:var(--mute)">We email you a 6-digit code. Only invited addresses get in.</p>
+    <label for="email" class="sr">Email</label>
     <input type="email" id="email" required placeholder="you@cloudonesoftware.com" autocomplete="email">
-    <button class="pri" type="submit">Email me a link</button>
-    <div id="gateMsg" style="color:var(--mute);font-size:14px"></div>
+    <button class="pri" type="submit">Email me a code</button>
+    <div id="gateMsg" role="status" style="color:var(--mute);font-size:14px"></div>
+  </form>
+  <form id="codeForm" hidden>
+    <p style="margin:0">Enter the code sent to <b id="codeEmail"></b></p>
+    <label for="code" class="sr">Sign-in code</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" placeholder="6-digit code" required style="font-size:22px;letter-spacing:.2em;text-align:center">
+    <button class="pri" type="submit">Sign in</button>
   </form>
 </div>
 

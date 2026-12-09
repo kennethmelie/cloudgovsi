@@ -177,11 +177,38 @@ $('#onlyMatch').addEventListener('change', renderBoard);
 
 function showGate() { $('#app').hidden = true; $('#gate').hidden = false; }
 function showApp() { $('#gate').hidden = true; $('#app').hidden = false; load().catch(e => note(e.message)); }
+const gateMsg = t => { $('#gateMsg').textContent = t; };
+function showCode(email, code) {
+  $('#codeForm').hidden = false; $('#codeEmail').textContent = email;
+  if (code) $('#code').value = code;
+  $('#code').focus();
+}
 $('#signin').addEventListener('submit', async e => {
-  e.preventDefault(); const email = $('#email').value.trim();
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/app/', shouldCreateUser: true } });
-  $('#gateMsg').textContent = error ? error.message : 'Check ' + email + ' for the sign-in link.';
+  e.preventDefault(); const email = $('#email').value.trim().toLowerCase(); if (!email) return;
+  const btn = $('#signin button'); btn.disabled = true; gateMsg('Sending…');
+  try {
+    const r = await fetch('/api/signin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.sent) { gateMsg(d.message || 'Check your inbox.'); showCode(email); return; }
+    if (!r.ok && !d.fallback) { gateMsg(d.error || 'Could not send a code.'); return; }
+    // CloudGovSI couldn't send it itself; use Supabase's own mailer.
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/app/', shouldCreateUser: true } });
+    if (error) gateMsg(error.message); else { gateMsg('Check ' + email + ' for the sign-in email.'); showCode(email); }
+  } catch (x) { gateMsg('Could not reach CloudGovSI. Try again.'); }
+  finally { btn.disabled = false; }
 });
+$('#codeForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('#codeEmail').textContent, token = $('#code').value.replace(/\D/g, '');
+  if (token.length < 6) { gateMsg('Enter the code from the email.'); return; }
+  const b = $('#codeForm button'); b.disabled = true; gateMsg('Signing in…');
+  const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+  b.disabled = false;
+  if (error) gateMsg(/expired|invalid/i.test(error.message) ? 'That code has expired or was already used. Ask for a new one.' : error.message);
+  else { gateMsg(''); history.replaceState(null, '', location.pathname); }
+});
+// Link from the email: #signin=<email>&code=<code>. Fill the code and wait for a click, so mail scanners can't use it up.
+(() => { const m = location.hash.match(/^#signin=([^&]+)&code=(\d{6,10})$/); if (!m) return; const email = decodeURIComponent(m[1]); $('#email').value = email; showCode(email, m[2]); gateMsg('Click Sign in to finish.'); })();
 
 function X() { return window.CGSX || {}; }
 window.CGS = { S, $, $$, esc, api, load, busy, go, render, note, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };

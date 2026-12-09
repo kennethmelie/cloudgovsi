@@ -3,6 +3,7 @@ import { Db, enc } from './db';
 import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } from './pipeline';
 import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteList, riskReview, trackRecompete } from './agents';
 import { daily } from './daily';
+import { requestSignin } from './signin';
 import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
 import { deleteDoc, downloadDoc, uploadDoc } from './docs';
 import { docx, xlsx } from './export';
@@ -19,6 +20,11 @@ const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === '/api/signin' && req.method === 'POST') {
+    const b: any = await req.json().catch(() => ({}));
+    try { return json(await requestSignin(env, b.email, req.headers.get('cf-connecting-ip') || '', url.origin)); }
+    catch (e: any) { if (e instanceof HttpError && e.message === 'fallback') return json({ sent: false, fallback: true }); throw e; }
+  }
   if (url.pathname === '/api/config') return json({ supabaseUrl: env.SUPABASE_URL, supabaseKey: env.SUPABASE_PUBLISHABLE_KEY, inbound: env.INBOUND_ADDRESS || '' });
 
   // Read-only REST for API keys (integrations, Zapier, n8n): /api/v1/opportunities
