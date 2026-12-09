@@ -3,7 +3,7 @@ import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf, slug } from './pipeline';
 import { today } from './prompts';
-import { snapshot, Snapshot } from './sources/browser';
+import { Snapshot } from './sources/browser';
 import { searchAwards } from './sources/usaspending';
 import { Env, HttpError, Opportunity } from './types';
 
@@ -14,7 +14,7 @@ import { Env, HttpError, Opportunity } from './types';
  */
 
 export const SUBNET = (page: number) =>
-  `https://www.sba.gov/federal-contracting/contracting-guide/prime-subcontracting/subcontracting-opportunities?state=All${page ? '&page=' + page : ''}`;
+  `https://legacy.sba.gov/federal-contracting/contracting-guide/prime-subcontracting/subcontracting-opportunities${page ? '?page=' + page : ''}`;
 const isoDate = (s?: string) => {
   if (!s) return null;
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
@@ -82,6 +82,47 @@ export async function scoreSubs(env: Env, db: Db, ws: string, ids?: string[], on
 
 /* ---------- 2. subcontracting notices from SBA SUBNet (public, no login) ---------- */
 
+const txt = (h: string) => h.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+const cell = (row: string, field: string) => (row.match(new RegExp('<td\\b[^>]*views-field-' + field + '[^>]*>([\\s\\S]*?)<\\/td>', 'i')) || [])[1] || '';
+
+/**
+ * SBA's SUBNet listing (now on legacy.sba.gov) is a server-rendered table, ten rows a page:
+ * title link, posting business, description, closing date, start date, place, NAICS, point of contact.
+ * Read it directly; no browser and no Claude call.
+ */
+export function parseSubnet(html: string, base = 'https://legacy.sba.gov'): any[] {
+  const out: any[] = [];
+  for (const m of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const row = m[1];
+    const t = cell(row, 'title');
+    if (!t) continue;
+    const titleA = t.match(/class="subnet_title"[^>]*>\s*<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i);
+    const title = txt(titleA ? titleA[2] : (t.match(/class="subnet_title"[^>]*>([\s\S]*?)<\/span>/i) || [, ''])[1]);
+    if (!title) continue;
+    let url: string | null = null;
+    try { url = titleA && titleA[1] ? new URL(titleA[1].replace(/&amp;/g, '&'), base).href : null; } catch { url = null; }
+    const prime = txt((t.match(/class="subnet_business_name"[^>]*>([\s\S]*?)<\/span>/i) || [, ''])[1]);
+    const description = txt(t.replace(/<span[^>]*class="subnet_(title|business_name)"[\s\S]*?<\/span>/gi, ''));
+    const poc = cell(row, 'nothing');
+    const mail = poc.match(/href="mailto:([^"?]+)/i);
+    const naicsCell = txt(cell(row, 'field-subnet-naics'));
+    out.push({
+      title, prime: prime || null, description: description || null,
+      naics: (naicsCell.match(/\b\d{6}\b/) || [null])[0], naicsName: naicsCell.replace(/^\d{6}:?\s*/, '') || null,
+      place: txt(cell(row, 'field-subnet-place-performance')) || null,
+      closes: txt(cell(row, 'field-subnet-closing-timestamp')), starts: txt(cell(row, 'field-subnet-start-date')),
+      contact: txt((poc.match(/<a\b[^>]*mailto:[^>]*>([\s\S]*?)<\/a>/i) || [, ''])[1]) || txt(poc).split(' ').slice(0, 3).join(' ') || null,
+      contactEmail: mail ? decodeURIComponent(mail[1]) : '',
+      url: url && /^https:\/\//.test(url) ? url : null,
+    });
+  }
+  return out;
+}
+
+/** Sectors a software and IT firm could subcontract in; others are scored low without a Claude call. */
+const IT_SECTOR = /^(5112|5132|518|519|5415|5416|5417|5419|6114|6115|6116|6117)/;
+
+
 export function subnetPrompt(snap: Snapshot) {
   return `Below is text read from the public SBA SUBNet page, where prime contractors post subcontracting opportunities, then the links on the page. List every opportunity that actually appears in the text. Never invent one; skip navigation.
 For "url", copy an exact link from LINKS that belongs to that listing (its title, or a "learn more" link in its description). Leave it empty if none; never build a link.
@@ -101,25 +142,24 @@ For each, score subPwin (0-100): the chance the company wins this subcontract do
 Return a JSON array: [{"id":"...","subPwin":0,"role":"the scope it would do, or empty","reasons":["up to 2"],"gaps":["up to 2"]}]`;
 }
 
-export async function scanSubnet(env: Env, db: Db, ws: string, pages = 3) {
+export async function scanSubnet(env: Env, db: Db, ws: string, pages = 12) {
   const found: any[] = [];
-  // Page agents: every SUBNet page is read and parsed at the same time.
+  // Page agents: every SUBNet page is fetched and parsed at the same time.
   const pagesRead = await pool(Array.from({ length: pages }, (_, p) => p), pages, async p => {
-    const snap = await snapshot(env, SUBNET(p));
-    const items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, subnetPrompt(snap));
-    return { snap, list: (Array.isArray(items) ? items : []).filter(i => i && i.title) };
+    const r = await fetch(SUBNET(p), { headers: { 'user-agent': 'Mozilla/5.0 (compatible; CloudGovSI/1.0; +https://cloudgovsi.com)', accept: 'text/html' }, signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new HttpError(502, `SBA SUBNet page ${p + 1} answered ${r.status}`);
+    return parseSubnet(await r.text());
   });
-  const okPages = pagesRead.filter(r => r.status === 'fulfilled') as PromiseFulfilledResult<{ snap: Snapshot; list: any[] }>[];
+  const okPages = pagesRead.filter(r => r.status === 'fulfilled') as PromiseFulfilledResult<any[]>[];
   if (!okPages.length) throw (pagesRead[0] as PromiseRejectedResult).reason;
-  for (const { value: { snap, list } } of okPages) {
+  for (const { value: list } of okPages) {
     for (const i of list) {
-      const url = httpsOrNull(i.url) && snap.links.some(l => l.h === i.url) ? i.url : null;
       found.push({
         workspace_id: ws, id: slug('subnet-' + (i.prime || '') + '-' + i.title),
-        title: String(i.title).slice(0, 300), prime: String(i.prime || '').slice(0, 200) || null,
-        description: String(i.description || '').slice(0, 1500) || null, naics: /^\d{6}$/.test(String(i.naics)) ? String(i.naics) : null,
-        place: String(i.place || '').slice(0, 120) || null, closes: isoDate(i.closes), starts: isoDate(i.starts),
-        contact: String(i.contact || '').slice(0, 160) || null, contact_email: emailOrNull(i.contactEmail), url, source: 'SBA SUBNet',
+        title: String(i.title).slice(0, 300), prime: i.prime ? String(i.prime).slice(0, 200) : null,
+        description: i.description ? String(i.description).slice(0, 1500) : null, naics: i.naics,
+        place: i.place ? String(i.place).slice(0, 120) : null, closes: isoDate(i.closes), starts: isoDate(i.starts),
+        contact: i.contact ? String(i.contact).slice(0, 160) : null, contact_email: emailOrNull(i.contactEmail), url: i.url, source: 'SBA SUBNet',
         sub_pwin: null, role: null, reasons: [], gaps: [], scored_at: null,
       });
     }
@@ -130,8 +170,14 @@ export async function scanSubnet(env: Env, db: Db, ws: string, pages = 3) {
   const scored = new Set(known.filter((k: any) => k.scored_at).map((k: any) => k.id));
   const fresh = uniq.filter(n => !scored.has(n.id));
   const profile = await profileOf(db, ws);
+  const t = today();
+  for (const n of fresh) {
+    if (n.closes && n.closes < t) Object.assign(n, { sub_pwin: 0, reasons: ['Closed'], scored_at: new Date().toISOString() });
+    else if (n.naics && !IT_SECTOR.test(n.naics)) Object.assign(n, { sub_pwin: 3, reasons: [`NAICS ${n.naics} is outside software and IT work`], scored_at: new Date().toISOString() });
+  }
+  const toScore = fresh.filter(n => !n.scored_at);
   const nb: any[][] = [];
-  for (let i = 0; i < fresh.length; i += 15) nb.push(fresh.slice(i, i + 15));
+  for (let i = 0; i < toScore.length; i += 15) nb.push(toScore.slice(i, i + 15));
   await pool(nb, 6, async batch => {
     const res = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, noticeScorePrompt(profile, batch));
     const by = new Map((Array.isArray(res) ? res : []).map(r => [String(r.id), r]));

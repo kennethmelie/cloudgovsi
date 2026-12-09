@@ -24,7 +24,7 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   let subnet = 'not run';
   const [report] = await Promise.all([
     scan(env, db, ws, ['SAM.gov', 'NJSTART', 'Grants.gov'], naics, ''),
-    scanSubnet(env, db, ws, 2).then(r => { subnet = `${r.read} read, ${r.fresh} new`; }, (e: any) => { subnet = 'failed: ' + String(e?.message || e).slice(0, 120); }),
+    scanSubnet(env, db, ws, 12).then(r => { subnet = `${r.read} read, ${r.fresh} new`; }, (e: any) => { subnet = 'failed: ' + String(e?.message || e).slice(0, 120); }),
   ]);
   try { await scoreSubs(env, db, ws, undefined, true); } catch (e) { console.error('sub score', e); }
 

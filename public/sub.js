@@ -31,7 +31,7 @@ function bids() {
 function notices() {
   const L = (S.subNotices || []).slice().sort((a, b) => (b.sub_pwin ?? -1) - (a.sub_pwin ?? -1));
   const last = (S.ledger || []).find(x => x.action === 'subnet');
-  let h = `<div class="bar"><button class="pri" id="subnetScan">${L.length ? 'Check SBA SUBNet again' : 'Read SBA SUBNet'}</button><span class="muted">Subcontracting opportunities prime contractors post on <a href="https://www.sba.gov/federal-contracting/contracting-guide/prime-subcontracting/subcontracting-opportunities" target="_blank" rel="noopener">SBA SUBNet</a>, a public page with no login. Also read every morning.${last ? ' Last read ' + esc(new Date(last.at).toLocaleString()) + '.' : ''}</span></div>`;
+  let h = `<div class="bar"><button class="pri" id="subnetScan">${L.length ? 'Check SBA SUBNet again' : 'Read SBA SUBNet'}</button><span class="muted">Subcontracting opportunities prime contractors post on <a href="https://legacy.sba.gov/federal-contracting/contracting-guide/prime-subcontracting/subcontracting-opportunities" target="_blank" rel="noopener">SBA SUBNet</a>, a public page with no login. Also read every morning.${last ? ' Last read ' + esc(new Date(last.at).toLocaleString()) + '.' : ''}</span></div>`;
   if (!L.length) return h + '<div class="empty">No notices read yet. Click Read SBA SUBNet.</div>';
   const open = L.filter(n => !n.closes || n.closes >= today());
   h += `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="subFit" ${U.fitOnly !== false ? 'checked' : ''}> Show only open notices that fit (35% or more)</label>`;
@@ -84,7 +84,7 @@ async function click(e) {
   const run = (btn, label, fn) => C.busy(btn, label, async () => { await fn(); await C.load(); });
   switch (t.id) {
     case 'subScore': run(t, 'Scoring with Claude…', () => C.api('subscore', 'POST', {})); return true;
-    case 'subnetScan': run(t, 'Reading SBA SUBNet…', () => C.api('subnet', 'POST', { pages: 3 })); return true;
+    case 'subnetScan': run(t, 'Reading SBA SUBNet…', () => C.api('subnet', 'POST', { pages: 12 })); return true;
     case 'primesFind': run(t, 'Searching USAspending…', () => C.api('primes', 'POST')); return true;
     case 'tCopy': try { await navigator.clipboard.writeText(`Subject: ${$('#tSub').value}\n\n${$('#tBody').value}`); $('#tMsg').textContent = 'Copied.'; } catch (x) { $('#tBody').select(); $('#tMsg').textContent = 'Press Ctrl+C to copy.'; } return true;
     case 'tMail': e.preventDefault(); location.href = 'mailto:' + enc($('#tTo').value.trim()) + '?subject=' + enc($('#tSub').value) + '&body=' + enc($('#tBody').value); return true;

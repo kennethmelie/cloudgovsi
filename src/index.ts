@@ -141,7 +141,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST market': return json(await marketIntel(env, db, ws, id));
     case 'POST outreach': return json(await outreachDraft(env, db, ws, id, String(body.purpose || '').slice(0, 300)));
     case 'POST subscore': return json(await scoreSubs(env, db, ws, Array.isArray(body.ids) ? body.ids.map(String).slice(0, 100) : undefined));
-    case 'POST subnet': return json(await scanSubnet(env, db, ws, Math.min(5, Math.max(1, Number(body.pages) || 3))));
+    case 'POST subnet': return json(await scanSubnet(env, db, ws, Math.min(12, Math.max(1, Number(body.pages) || 12))));
     case 'POST primes': return json(await buildPrimes(env, db, ws));
     case 'POST teaming': return json(await teamingDraft(env, db, ws, String(body.kind || ''), String(body.id || '')));
     case 'PATCH teaming': return json(await setTeaming(db, ws, String(body.kind || ''), id, body));
