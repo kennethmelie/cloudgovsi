@@ -187,9 +187,14 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
   }
   let snap = /\/(feed|rss)(\/|\.xml)?$|\.xml$|atom/i.test(url) ? await feedSnapshot(url) : await fetchSnapshot(url);
   if (!snap || snap.text.length < 200) snap = (await feedSnapshot(url.replace(/\/?$/, '/feed/'))) || null;
+  if ((!snap || snap.text.length < 200) && page.kind === 'news') {
+    // A news site that turns away automated readers: its headlines from Google News's public feed for that site.
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    snap = await feedSnapshot(`https://news.google.com/rss/search?q=${encodeURIComponent('site:' + host + ' when:7d')}&hl=en-US&gl=US&ceid=US:en`);
+  }
   if (!snap || snap.text.length < 200) {
-    // Last resort: the hosted browser renders pages that need JavaScript.
-    try { snap = await snapshot(env, url); } catch { snap = null; }
+    // Last resort: the hosted browser renders pages that need JavaScript, within one minute.
+    try { snap = await Promise.race([snapshot(env, url), new Promise<null>(r => setTimeout(() => r(null), 60000))]); } catch { snap = null; }
   }
   if (!snap || snap.text.length < 200) {
     await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: 'The site refused automated reads (plain, feed and browser). Open it yourself or ask it for an email alert to your bid inbox.' });
