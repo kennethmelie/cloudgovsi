@@ -13,7 +13,7 @@ import { Env, HttpError, Opportunity } from './types';
 export type Lane = 'setaside' | 'cso' | 'simplified' | 'state' | 'rfi' | 'open';
 export const LANES: Record<Lane, string> = {
   setaside: 'Small business set-aside',
-  cso: 'Commercial Solutions Opening / BAA',
+  cso: 'Innovation: SBIR / STTR, CSO, BAA',
   simplified: 'Simplified acquisition (up to $350K)',
   state: 'State contract (past performance)',
   rfi: 'RFI / sources sought (shape the follow-on)',
@@ -37,7 +37,7 @@ export function laneOf(o: Partial<Opportunity>): Lane {
   const t = `${o.title || ''} ${o.type || ''} ${o.summary || ''}`.toLowerCase();
   const sa = String(o.set_aside || '').toLowerCase();
   if (/\b(sources sought|request for information|rfi)\b/.test(`${o.title || ''} ${o.type || ''}`.toLowerCase())) return 'rfi';
-  if (/commercial solutions? opening|\bcso\b|broad agency announcement|\bbaa\b|other transaction/.test(t)) return 'cso';
+  if (/commercial solutions? opening|\bcso\b|broad agency announcement|\bbaa\b|other transaction|\bsbir\b|\bsttr\b|small business innovation research|small business technology transfer/.test(t)) return 'cso';
   if (sa && /small business|total sb|\bsba\b|set[- ]aside/.test(sa) && o.set_aside_ok !== false) return 'setaside';
   if (o.source === 'NJSTART') return 'state';
   const v = dollars(o.value_estimate);
@@ -52,6 +52,10 @@ export function firstWinIndex(o: Partial<Opportunity>, today: string) {
   const lane = laneOf(o);
   const left = o.due ? daysBetween(today, o.due) : null;
   let idx = (o.pwin || 0) + BONUS[lane];
+  // SBIR/STTR are small-business-only and judged on the innovation, not federal past performance: the best first win
+  // for a product company. Education (ED/IES) SBIR fits CloudOneSoftware's learning products, so it ranks higher still.
+  const text = `${o.title || ''} ${o.type || ''} ${o.summary || ''} ${o.agency || ''}`.toLowerCase();
+  if (/\bsbir\b|\bsttr\b|small business innovation research|small business technology transfer/.test(text)) idx += /education|institute of education sciences|\bies\b/.test(text) ? 15 : 8;
   if (left != null && left < 3) idx -= 25;          // too tight to do well
   else if (left != null && left < 6) idx -= 8;
   return { lane, left, index: Math.max(0, Math.min(100, Math.round(idx))) };
