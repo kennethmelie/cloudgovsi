@@ -46,9 +46,24 @@ Every request is tied to one workspace, and isolation is enforced in layers so o
 11. **Operator console** reads counts through a security-definer function; it never returns a company's content.
 12. **Browser hardening.** Content-Security-Policy, HSTS, X-Frame-Options DENY, nosniff and Referrer-Policy on the site; API responses are no-store, and HTML reports run no scripts.
 
+## Non-functional requirements
+
+| Area | How it is met |
+|---|---|
+| Availability | Cloudflare edge; `GET /api/health` checks database, storage and configuration (200 or 503) for an uptime monitor |
+| Reliability | AI calls retried twice on rate limit, overload or network error with backoff, 4-minute cap each; external feeds time out at 15–40 s; hosted browser capped at 1 minute |
+| Error handling | Database errors mapped to plain messages; unexpected errors return "Reference <id>" and are logged with the stack; no internals reach users |
+| Observability | One JSON log line per API call (request id, route, status, ms, workspace, AI calls); `x-request-id` header; Workers observability on |
+| Limits | 1 MB per API request (uploads 20 MB); agreement review 200,000 characters; plan limits on AI actions, seats and daily submissions |
+| Performance | Database queries under 50 ms; responses compressed (zstd); main data load about 1.4 MB raw in about 250 ms; AI work 1–2.5 minutes |
+| Security | See the multi-tenant security model above; dependencies at 0 known vulnerabilities (npm audit, production) |
+| Data integrity | Re-drafts keep the previous draft; audit ledger append-only; migrations in the repo match the versions recorded in the database |
+
 ## Operating notes
 
 - Migrations live in supabase/migrations and are applied to the project as they are written.
 - Tests (scratch harness) cover scoring, campaign gates, vault, First Win, scenarios, markings, watch feeds, APEX readiness, pricing, financing, win plan prompts, readiness, email sender checks and link safety.
 - AI latency is the main wait: win strategy about 2.5 minutes, draft about 2 minutes, evaluator review about 70 seconds. Database queries run well under 50 ms.
+- Greybox suite (run live against the API with a member token): authentication, workspace header spoofing, cross-company ids, read-only seats, direct database API attacks, link safety, size limits and error hygiene.
+- Future: page the main data load (archive old No-bid and Lost bids) once a workspace passes a few thousand bids.
 - Open items: a transactional email provider for sign-in codes to outside companies; card checkout (plans are confirmed by the operator and invoiced); BidNet Direct registration.
