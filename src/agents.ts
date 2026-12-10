@@ -145,7 +145,7 @@ export async function riskReview(env: Env, db: Db, ws: string, id: string) {
   if (!d?.fields?.length) throw new HttpError(409, 'Have Claude fill the application first.');
   const [w] = await db.select('drafts', `select=win_plan&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
   const r = await claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP,
-    evaluatorPrompt(P(o), req?.tabs || {}, w?.win_plan || null, d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value).slice(0, 3000), needsInput: f.needsInput }))), 10000);
+    evaluatorPrompt(P(o), req?.tabs || {}, w?.win_plan || null, d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value).slice(0, 9000), needsInput: f.needsInput }))), 10000);
   const review = { ...r, at: new Date().toISOString() };
   await db.update('drafts', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { review });
   await db.audit(ws, 'risk-review', `${id}: risk ${r.riskScore}`);

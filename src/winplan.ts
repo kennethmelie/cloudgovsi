@@ -70,7 +70,7 @@ export function evaluatorPrompt(o: any, tabs: any, win: any, fields: any[]) {
 OPPORTUNITY: ${JSON.stringify(o)}
 REQUIREMENTS: ${JSON.stringify(tabs || {}).slice(0, 25000)}
 EVALUATION CRITERIA AND WIN PLAN: ${JSON.stringify(win ? { evaluation: win.evaluation, outline: win.outline, themes: win.themes } : 'none: take the criteria from the requirements overview').slice(0, 15000)}
-DRAFT: ${JSON.stringify(fields).slice(0, 60000)}
+DRAFT: ${JSON.stringify(fields).slice(0, 100000)}
 For each evaluation factor give the adjectival rating you would assign (Outstanding, Good, Acceptable, Marginal, Unacceptable), the strengths you could document (each must exceed a requirement in a way that benefits the government, with the field id where it is), weaknesses and risks. Flag framing mistakes that cost points: capability-centric writing ("we are", company history first), features without mission benefit, claims without proof, themes that appear only in the summary, answers out of the order the instructions require, requirement not traceable, generic boilerplate, wrong page or format. For each, give the fix.
 Return JSON: {"riskScore":0-100 (100 = high risk of losing or being non-responsive),"verdict":"one sentence","factors":[{"factor":"","rating":"Outstanding|Good|Acceptable|Marginal|Unacceptable","strengths":[{"text":"","fieldId":""}],"weaknesses":[""],"risks":[""],"toRaise":"the single change that would raise this rating"}],
 "framing":[{"mistake":"","fieldId":"","fix":""}],
