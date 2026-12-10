@@ -10,7 +10,7 @@ import { profileOf, saveListings } from './pipeline';
 import { fetchSnapshot, snapshot, Snapshot } from './sources/browser';
 import { Env, HttpError, Listing } from './types';
 
-export type WatchKind = 'bids' | 'forecast' | 'news';
+export type WatchKind = 'bids' | 'forecast' | 'news' | 'signal';
 
 /** Pages people can add with one click. Agency forecast links are from Acquisition.gov's forecast list. */
 export const CATALOG: { name: string; url: string; kind: WatchKind; area: string }[] = [
@@ -34,6 +34,8 @@ export const CATALOG: { name: string; url: string; kind: WatchKind; area: string
   { name: 'NSF forecast', url: 'https://www.nsf.gov/about/contracting/forecast.jsp', kind: 'forecast', area: 'Federal forecast' },
   { name: 'NRC forecast', url: 'https://www.nrc.gov/about-nrc/contracting/small-business/forecast.html', kind: 'forecast', area: 'Federal forecast' },
   { name: 'Social Security Administration forecast', url: 'https://www.ssa.gov/osdbu/contract-forecast-intro.html', kind: 'forecast', area: 'Federal forecast' },
+  { name: 'NJ DEP grant and loan programs (demand signals for town and county IT buys)', url: 'https://dep.nj.gov/grantandloanprograms/', kind: 'signal', area: 'NJ grant signals' },
+  { name: 'Jersey City — Requests for Proposals', url: 'https://www.jerseycitynj.gov/jobs/requests_for_proposal', kind: 'bids', area: 'NJ local' },
   { name: 'GovCon Wire — contracting news', url: 'https://www.govconwire.com/feed/', kind: 'news', area: 'News' },
   { name: 'ExecutiveGov — news feed', url: 'https://www.executivegov.com/news-feed', kind: 'news', area: 'News' },
 ];
@@ -52,7 +54,7 @@ export async function addWatch(db: Db, ws: string, who: string, b: any) {
   const url = String(b.url || '').trim();
   if (!/^https:\/\/[^\s]+$/.test(url)) throw new HttpError(400, 'Use a full https:// link to a public page.');
   if (/sam\.gov|bidnetdirect\.com|publicpurchase\.com|ionwave\.net/i.test(url)) throw new HttpError(400, 'That site has its own feed: SAM.gov via the API; BidNet Direct, Public Purchase and IonWave via bid emails to your workspace inbox.');
-  const kind: WatchKind = ['bids', 'forecast', 'news'].includes(b.kind) ? b.kind : 'bids';
+  const kind: WatchKind = ['bids', 'forecast', 'news', 'signal'].includes(b.kind) ? b.kind : 'bids';
   const name = String(b.name || new URL(url).hostname).slice(0, 120);
   const [p] = await db.upsert('watch_pages', { workspace_id: ws, url, name, kind, added_by: who }, 'workspace_id,url');
   await db.audit(ws, 'watch', `added ${kind} page ${name} by ${who}`);
@@ -199,6 +201,20 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
   if (!snap || snap.text.length < 200) {
     await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: page.kind === 'news' ? 'This site turns away automated readers. Subscribe to its free email newsletter with your workspace bid inbox address; CloudGovSI reads each issue and keeps the headlines about what you track.' : 'The site refused automated reads (plain, feed and browser). Open it yourself, or ask it for email alerts to your bid inbox.' });
     return { id: page.id, found: 0, note: 'unreadable' };
+  }
+  if (page.kind === 'signal') {
+    // Grant programs and awards: money that turns into local purchases. Kept in the news feed, not on the board.
+    const items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, `Below is text and links from a public grant and loan programs page (${page.name}). List the programs or awards that could lead the recipients to buy software, data, GIS, mapping, monitoring, reporting, IT or technology services (for example stormwater mapping, asset tracking, EV charging networks, recycling tonnage reporting, research data platforms). Skip ones that only fund land, construction or equipment with no technology work.
+For each, copy the exact link from LINKS, say who receives the money (towns, counties, nonprofits, schools, universities) and the technology work it is likely to create. Never invent a program or link.
+Return JSON: [{"title":"program name: likely tech work","url":"","published":"YYYY-MM-DD deadline if shown, else empty","matched":["who receives it"]}]
+TEXT:
+${snap.text.slice(0, 40000)}
+LINKS:
+${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`, 5000);
+    const keep = (Array.isArray(items) ? items : []).filter(i => i && i.title && /^https:\/\//.test(i.url || '') && snap.links.some(l => l.h === i.url));
+    if (keep.length) await db.upsert('news_items', keep.slice(0, 30).map(i => ({ workspace_id: ws, url: i.url, title: String(i.title).slice(0, 300), published: /^\d{4}-\d{2}-\d{2}$/.test(i.published || '') ? i.published : null, matched: ['Grant signal', ...(i.matched || []).map(String)].slice(0, 6), source_name: page.name })), 'workspace_id,url');
+    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: keep.length, last_note: null });
+    return { id: page.id, found: keep.length };
   }
   if (page.kind === 'news') {
     const items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, newsPrompt(snap, await trackedNames(db, ws)), 6000);

@@ -3,7 +3,7 @@
 const C = window.CGS; const { S, $, esc } = C;
 const enc = encodeURIComponent;
 const U = { watch: null, rates: null, contacts: null, msg: '', err: '', q: 'Software Developer', small: false, years: 0 };
-const KIND = { bids: ['Local bids', '#00c875'], forecast: ['Forecast', '#579bfc'], news: ['News', '#a25ddc'] };
+const KIND = { bids: ['Local bids', '#00c875'], forecast: ['Forecast', '#579bfc'], news: ['News', '#a25ddc'], signal: ['Grant signal', '#037f4c'] };
 const pill = k => `<span class="pill" style="background:${KIND[k][1]};min-width:0">${KIND[k][0]}</span>`;
 const money = n => n == null ? '—' : '$' + Number(n).toFixed(2);
 const when = t => t ? new Date(t).toLocaleString() : 'not yet';
@@ -18,7 +18,7 @@ function watchView() {
   <h3 class="gh">Watching <small>${W.pages.length} page${W.pages.length === 1 ? '' : 's'}</small></h3>
   ${W.pages.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Page</th><th>Kind</th><th>Last read</th><th>Found</th><th></th></tr></thead><tbody>${W.pages.map(p => `<tr><td data-l="Page" class="nm"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a>${p.last_note ? `<small>${esc(p.last_note)}</small>` : ''}</td><td data-l="Kind">${pill(p.kind)}</td><td data-l="Last read" class="nowrap">${esc(when(p.last_read))}</td><td data-l="Found">${p.last_count ?? '—'}</td><td class="nowrap"><button class="ghost" data-wread="${p.id}">Read now</button> <button class="ghost" data-wdel="${p.id}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing watched yet. Add pages below.</div>'}
   <h3 class="gh">Add a page</h3>
-  <div class="bar"><input id="wUrl" placeholder="https:// public bid, forecast or news page" style="flex:2"><input id="wName" placeholder="Name" style="flex:1"><select id="wKind" style="width:auto"><option value="bids">Local bids</option><option value="forecast">Forecast</option><option value="news">News</option></select><button class="pri" id="wAdd">Add</button></div>
+  <div class="bar"><input id="wUrl" placeholder="https:// public bid, forecast or news page" style="flex:2"><input id="wName" placeholder="Name" style="flex:1"><select id="wKind" style="width:auto"><option value="bids">Local bids</option><option value="forecast">Forecast</option><option value="news">News</option><option value="signal">Grant signal</option></select><button class="pri" id="wAdd">Add</button></div>
   ${add.length ? `<p class="muted">Or add one of these:</p><div class="cgfunnel">${add.map(c => `<button class="ghost" data-wcat="${esc(c.url)}" data-name="${esc(c.name)}" data-kind="${c.kind}">+ ${esc(c.name)}</button>`).join('')}</div>` : ''}
   <h3 class="gh">News about what you track <small>${W.news.length}</small></h3>
   ${W.news.length ? `<ul class="fwul">${W.news.map(n => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="muted">· ${esc(n.source_name || '')}${n.published ? ' · ' + esc(n.published) : ''}${(n.matched || []).length ? ' · ' + n.matched.map(esc).join(', ') : ''}</span></li>`).join('')}</ul>` : '<p class="muted">No matching headlines yet. They appear once pursuits are tracked and the news pages have been read.</p>'}`;
