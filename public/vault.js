@@ -8,12 +8,7 @@ const pill = s => `<span class="pill" style="background:${ST[s][1]};min-width:0"
 const SC = { federal: 'Federal', nj: 'New Jersey', all: 'Federal and NJ', gsa: 'GSA schedule (MAS) offer' };
 const addMonths = (d, m) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCMonth(t.getUTCMonth() + m); return t.toISOString().slice(0, 10); };
 
-async function download(path, name) {
-  const r = await fetch('/api/' + path, { headers: C.auth() });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
-  const fn = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || name;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
+const download = (path, name) => C.download(path, name);
 
 async function fetchState() {
   U.loading = true;

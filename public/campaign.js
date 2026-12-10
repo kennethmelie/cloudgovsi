@@ -14,12 +14,7 @@ const pill = (s) => `<span class="pill" style="background:${(ST[s] || ST.queued)
 const mark = p => p === true ? '<span class="cg ok" aria-label="Pass">✓</span>' : p === false ? '<span class="cg no" aria-label="Fail">✕</span>' : '<span class="cg wait" aria-label="Pending">•</span>';
 const secs = s => s == null ? '—' : s < 90 ? s + 's' : Math.round(s / 60) + ' min';
 
-async function download(path, name) {
-  const r = await fetch('/api/' + path, { headers: C.auth() });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
-  const fn = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || name;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
+const download = (path, name) => C.download(path, name);
 
 async function fetchState() {
   U.loading = true;

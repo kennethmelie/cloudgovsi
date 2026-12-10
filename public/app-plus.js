@@ -9,13 +9,7 @@ try { UI.mode = localStorage.getItem('cgsi-mode') || 'table'; } catch (e) {}
 const DEC = { go: ['Go', 'var(--green)'], conditional: ['Conditional', 'var(--orange)'], nogo: ['No go', 'var(--red)'] };
 const KINDS = [['past_performance', 'Past performance'], ['capability', 'Capability statement'], ['resume', 'Resume'], ['proposal', 'Prior proposal'], ['certification', 'Certification'], ['other', 'Other']];
 
-async function download(path, fallbackName) {
-  const r = await fetch('/api/' + path, { headers: C.auth() });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
-  const name = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || fallbackName;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
+const download = (path, name) => C.download(path, name);
 const md = t => esc(t || '').replace(/^#+\s*(.*)$/gm, '<b>$1</b>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^[-*]\s+/gm, '• ').replace(/\n/g, '<br>');
 
 /* ---------------- board: filters + Kanban ---------------- */

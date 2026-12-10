@@ -8,6 +8,7 @@
  * proposal review and award reporting. It produces the counselor brief and the award report the
  * center asks clients for. Nothing here submits anything to APEX; people sign up and talk to counselors.
  */
+import { esc } from './html';
 import { Db } from './db';
 import { profileOf } from './pipeline';
 import { vaultState } from './vault';
@@ -318,7 +319,6 @@ export async function apexState(db: Db, ws: string) {
   };
 }
 
-const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** A printable one-page brief to bring to a counseling session. */
 export async function counselorBrief(db: Db, ws: string) {

@@ -8,7 +8,7 @@ import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf, saveListings } from './pipeline';
 import { fetchSnapshot, snapshot, Snapshot } from './sources/browser';
-import { Env, HttpError, Listing } from './types';
+import { Env, HttpError, Listing, publicUrl } from './types';
 
 export type WatchKind = 'bids' | 'forecast' | 'news' | 'signal';
 
@@ -51,8 +51,7 @@ export async function listWatch(db: Db, ws: string) {
 }
 
 export async function addWatch(db: Db, ws: string, who: string, b: any) {
-  const url = String(b.url || '').trim();
-  if (!/^https:\/\/[^\s]+$/.test(url)) throw new HttpError(400, 'Use a full https:// link to a public page.');
+  const url = publicUrl(String(b.url || '')).toString();
   if (/sam\.gov|bidnetdirect\.com|publicpurchase\.com|ionwave\.net/i.test(url)) throw new HttpError(400, 'That site has its own feed: SAM.gov via the API; BidNet Direct, Public Purchase and IonWave via bid emails to your workspace inbox.');
   const kind: WatchKind = ['bids', 'forecast', 'news', 'signal'].includes(b.kind) ? b.kind : 'bids';
   const name = String(b.name || new URL(url).hostname).slice(0, 120);
@@ -178,6 +177,7 @@ async function structured(page: any, profile: any): Promise<Listing[] | null> {
 /** Reads one watched page and records what it found. */
 export async function readWatch(env: Env, db: Db, ws: string, page: any) {
   const url = canonicalUrl(page.url);
+  try { publicUrl(url); } catch { await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: 'Not read: that link points to a private or internal address.' }); return { id: page.id, found: 0, note: 'blocked' }; }
   if (url !== page.url) { await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { url }).catch(() => null); page = { ...page, url }; }
   // Official data feeds first (no AI reading needed for the listing itself).
   const feed = await structured(page, await profileOf(db, ws));

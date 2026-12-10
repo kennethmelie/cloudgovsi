@@ -7,6 +7,7 @@
  *  - the center's upcoming training events, read from its public event calendar.
  */
 import { claudeJSON } from './claude';
+import { esc } from './html';
 import { Db } from './db';
 import { libraryFor } from './docs';
 import { profileOf } from './pipeline';
@@ -63,7 +64,6 @@ export async function readinessState(db: Db, ws: string) {
 
 /* ---------- capability statement ---------- */
 
-const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export async function capabilityStatement(env: Env, db: Db, ws: string, agency = '') {
   const [profile, library, opps] = await Promise.all([

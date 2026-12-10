@@ -77,6 +77,19 @@ export interface Opportunity {
   [extra: string]: any;
 }
 
+/**
+ * A user-supplied link the Worker will fetch: https only, a public host name, never a bare IP, localhost,
+ * an internal name or CloudGovSI itself (so it can't be used to probe internal services or loop back).
+ */
+export function publicUrl(raw: string): URL {
+  let u: URL;
+  try { u = new URL(String(raw || '').trim()); } catch { throw new HttpError(400, 'Use a full https:// link.'); }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) throw new HttpError(400, 'Use a plain https:// link.');
+  if (!h.includes('.') || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[') || /(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example)$/.test(h) || /(^|\.)cloudgovsi\.com$/.test(h) || /(^|\.)(workers\.dev|supabase\.co|r2\.cloudflarestorage\.com)$/.test(h)) throw new HttpError(400, 'That link points to a private or internal address.');
+  return u;
+}
+
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }

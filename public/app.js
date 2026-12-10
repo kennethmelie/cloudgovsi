@@ -216,7 +216,18 @@ $('#codeForm').addEventListener('submit', async e => {
 
 function X() { return window.CGSX || {}; }
 function auth() { let w = ''; try { w = localStorage.getItem('cgsi-ws') || ''; } catch (e) {} return { authorization: 'Bearer ' + token, ...(w ? { 'x-workspace': w } : {}) }; }
-window.CGS = { S, $, $$, esc, api, auth, load, busy, go, render, note, showApp, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
+/** One download path for every screen: sends the workspace, opens HTML reports in a tab, saves everything else. */
+async function download(path, name) {
+  const r = await fetch('/api/' + path, { headers: auth() });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
+  const fn = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || name;
+  const blob = await r.blob();
+  if (/html/.test(blob.type)) { const w = window.open(URL.createObjectURL(blob), '_blank'); if (w) return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+/** Only https links are ever rendered as clickable. */
+const safeHref = u => /^https:\/\//i.test(String(u || '')) ? String(u) : '#';
+window.CGS = { S, $, $$, esc, api, auth, download, safeHref, load, busy, go, render, note, showApp, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
 (async () => {
   const cfg = await fetch('/api/config').then(r => r.json());
   sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); inbound = cfg.inbound || '';

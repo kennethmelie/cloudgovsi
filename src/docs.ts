@@ -63,7 +63,7 @@ export async function uploadDoc(env: Env, db: Db, ws: string, who: string, form:
 
 export async function downloadDoc(env: Env, db: Db, ws: string, id: string) {
   const [d] = await db.select('documents', `select=r2_key,name,content_type&workspace_id=eq.${ws}&id=eq.${enc(id)}`);
-  if (!d) throw new HttpError(404, 'Not found.');
+  if (!d || !String(d.r2_key).startsWith(ws + '/')) throw new HttpError(404, 'Not found.');
   const obj = await env.DOCS.get(d.r2_key);
   if (!obj) throw new HttpError(404, 'File missing from storage.');
   return new Response(obj.body, { headers: { 'content-type': d.content_type || 'application/octet-stream', 'content-disposition': `attachment; filename="${d.name.replace(/"/g, '')}"` } });
@@ -72,7 +72,7 @@ export async function downloadDoc(env: Env, db: Db, ws: string, id: string) {
 export async function deleteDoc(env: Env, db: Db, ws: string, id: string) {
   const [d] = await db.select('documents', `select=r2_key,name&workspace_id=eq.${ws}&id=eq.${enc(id)}`);
   if (!d) throw new HttpError(404, 'Not found.');
-  await env.DOCS.delete(d.r2_key);
+  if (String(d.r2_key).startsWith(ws + '/')) await env.DOCS.delete(d.r2_key);
   await db.call('/documents?workspace_id=eq.' + ws + '&id=eq.' + enc(id), { method: 'DELETE' });
   await db.audit(ws, 'document', `deleted ${d.name}`);
 }

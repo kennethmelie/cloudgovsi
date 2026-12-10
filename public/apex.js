@@ -8,14 +8,7 @@ const KIND = { counseling: 'Counseling session', proposal_review: 'Proposal revi
 const STATUS = { not_registered: 'Not signed up yet', signed_up: 'Signed up, waiting for a counselor', assigned: 'Counselor assigned', active: 'Working with a counselor' };
 const v = (o, k) => esc(o?.[k] ?? '');
 
-async function download(path, name) {
-  const r = await fetch('/api/' + path, { headers: C.auth() });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed'); }
-  const fn = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || name;
-  const blob = await r.blob();
-  if (/html/.test(blob.type)) { const w = window.open(URL.createObjectURL(blob), '_blank'); if (w) return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
+const download = (path, name) => C.download(path, name);
 
 function view() {
   const el = $('#apex'); if (!el) return;

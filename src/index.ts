@@ -22,7 +22,7 @@ import { createKey, workspaceForKey } from './keys';
 import { mcp } from './mcp';
 import { notify, settingsOf } from './notify';
 import { checkSender, emailSnapshot } from './sources/email';
-import { Env, HttpError, Opportunity, SCANNED, Source, SOURCES, sourceForUrl } from './types';
+import { Env, HttpError, Opportunity, publicUrl, SCANNED, Source, SOURCES, sourceForUrl } from './types';
 
 const STAGES = ['new', 'qualify', 'write', 'ready', 'submitted', 'nobid', 'won', 'lost'];
 const file = (bytes: Uint8Array | string, name: string, type: string) => new Response(bytes, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name.replace(/[^\w .-]/g, '_')}"`, 'cache-control': 'no-store' } });
@@ -71,7 +71,11 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   const id = parts[1] ? decodeURIComponent(parts[1]) : '';
   const f = `workspace_id=eq.${ws}`;
 
-  switch (`${req.method} ${parts[0]}`) {
+  // Read-only seats (viewers, including free adviser seats) can read and comment, but never change data or
+  // start AI work that spends the company's allowance.
+  const route = `${req.method} ${parts[0]}`;
+  if (pick.role === 'viewer' && (req.method !== 'GET' || AI_GETS.has(parts[0])) && !VIEWER_WRITES.has(route)) throw new HttpError(403, 'Your seat is read-only. Ask an owner or editor to do this.');
+  switch (route) {
     case 'GET state': {
       const [w, profile, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings, keys, members, subNotices, primes] = await Promise.all([
         db.select('workspaces', `select=id,name&id=eq.${ws}`),
@@ -106,6 +110,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       return json({ report: await scan(env, db, ws, sources, naics, String(body.keywords || '').slice(0, 100)) });
     }
     case 'POST add': {
+      if (body.url) publicUrl(String(body.url));
       const source = SOURCES.includes(body.source) ? body.source : 'SAM.gov';
       return json({ ids: await addOne(env, db, ws, source, String(body.url || ''), String(body.text || '').slice(0, 200000)) });
     }
@@ -114,6 +119,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       const link = String(body.url || '').trim();
       const text = String(body.text || '').slice(0, 200000);
       if (!/^https:\/\/[^\s]+$/.test(link) && !text) throw new HttpError(400, 'Paste an https link to the solicitation.');
+      if (link) publicUrl(link);
       const source: Source = SOURCES.includes(body.source) ? body.source : link ? sourceForUrl(link) : 'Other';
       let ids: string[];
       try { ids = await addOne(env, db, ws, source, link, text); }
@@ -368,12 +374,24 @@ async function tick(env: Env, db: Db) {
   }
 }
 
+/** GET routes that run AI work. */
+const AI_GETS = new Set(['capability']);
+/** Writes a read-only seat may still make. */
+const VIEWER_WRITES = new Set(['POST notes']);
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const res = await this.handle(req, env);
     const t = (req as any).__tenant as TenantEnv | undefined;
     if (t) ctx.waitUntil(flushUsage(env, t));
-    return res;
+    if (!new URL(req.url).pathname.startsWith('/api/')) return res;
+    // API responses: no sniffing, no framing, never cached; HTML reports (briefs, capability statements) run no scripts.
+    const h = new Headers(res.headers);
+    h.set('x-content-type-options', 'nosniff');
+    h.set('referrer-policy', 'strict-origin-when-cross-origin');
+    if (!h.has('cache-control')) h.set('cache-control', 'no-store');
+    if (/text\/html/.test(h.get('content-type') || '')) h.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
   },
 
   async handle(req: Request, env: Env): Promise<Response> {

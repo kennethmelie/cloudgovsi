@@ -119,7 +119,7 @@ export async function bundle(env: Env, db: Db, ws: string, id: string) {
   for (const x of need) {
     if (x.doc && x.status !== 'expired') {
       const [row] = await db.select('documents', `select=r2_key,name&workspace_id=eq.${ws}&id=eq.${enc(x.doc.id)}`);
-      const obj = row && await env.DOCS.get(row.r2_key);
+      const obj = row && String(row.r2_key).startsWith(ws + '/') && await env.DOCS.get(row.r2_key);
       if (obj) { const name = `${String(n++).padStart(2, '0')} ${x.name.replace(/[^\w .()-]/g, ' ').replace(/\s+/g, ' ').slice(0, 80)} - ${row.name}`; files[name] = new Uint8Array(await obj.arrayBuffer()); manifest.push(`  [in bundle] ${x.name}${x.doc.expires ? ` (expires ${x.doc.expires})` : ''}`); continue; }
     }
     manifest.push(`  [${x.status === 'expired' ? 'EXPIRED, not included' : 'MISSING'}] ${x.name} — ${x.how}${x.link ? ' ' + x.link : ''}`);
