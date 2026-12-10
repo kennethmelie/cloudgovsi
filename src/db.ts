@@ -24,7 +24,21 @@ export class Db {
       headers: { ...this.headers, 'content-type': 'application/json', ...extra },
     });
     const text = await r.text();
-    if (!r.ok) throw new HttpError(r.status === 401 || r.status === 403 ? 403 : 502, 'Database: ' + text.slice(0, 300));
+    if (!r.ok) {
+      // Never show raw database errors to people; map the common cases, log the rest.
+      let code = ''; try { code = JSON.parse(text).code || ''; } catch { /* not JSON */ }
+      const known: Record<string, [number, string]> = {
+        '42501': [403, 'You do not have permission to change that.'],
+        '23505': [409, 'That already exists.'],
+        '23503': [404, 'That item no longer exists or belongs to another record.'],
+        '23514': [400, 'That value is not allowed.'],
+        '22P02': [400, 'That id is not valid.'],
+        'PGRST116': [404, 'Not found.'],
+      };
+      if (known[code]) throw new HttpError(known[code][0], known[code][1]);
+      console.error(JSON.stringify({ at: 'db', status: r.status, path: path.split('?')[0], body: text.slice(0, 300) }));
+      throw new HttpError(r.status === 401 || r.status === 403 ? 403 : 502, 'The database could not complete that. Try again.');
+    }
     return text ? JSON.parse(text) : null;
   }
 

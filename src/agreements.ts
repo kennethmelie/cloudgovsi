@@ -18,6 +18,7 @@ export const CHECKLIST = ['Mandatory flow-down clauses (listed, not by blanket r
 export async function reviewAgreement(env: Env, db: Db, ws: string, b: any) {
   const text = String(b.text || '').trim();
   if (text.length < 400) throw new HttpError(400, 'Paste the full agreement text (at least a few paragraphs).');
+  if (text.length > 200000) throw new HttpError(413, 'That agreement is too long to review at once (limit 200,000 characters). Paste the main body and the clauses section.');
   const role = b.role === 'prime' ? 'prime' : 'sub';
   const profile = await profileOf(db, ws);
   const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, `Review this agreement for a company that is the ${role === 'prime' ? 'PRIME contractor issuing it' : 'SUBCONTRACTOR signing it'} on a US federal contract. Be specific and cite the clause or section number from the text for every point. This is a checklist for the company and its lawyer, not legal advice.

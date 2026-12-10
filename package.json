@@ -1,8 +1,8 @@
 {
   "name": "cloudgovsi",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "CloudGovSI — government contract capture for CloudOneSoftware: SAM.gov, NJSTART and Public Purchase search, prime-only pWin, Claude-filled bids.",
+  "description": "CloudGovSI: multi-company government contract capture (SAM.gov, NJSTART, state and local bids, forecasts), prime-only win scoring, win strategy and governed submissions, APEX Accelerator readiness.",
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
@@ -10,14 +10,14 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "@cloudflare/puppeteer": "1.0.4",
-    "fflate": "0.8.2",
-    "jose": "5.9.6",
-    "postal-mime": "4.2.0"
+    "@cloudflare/puppeteer": "2.0.1",
+    "fflate": "0.8.4",
+    "jose": "6.3.1",
+    "postal-mime": "4.2.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20251121.0",
     "typescript": "5.6.3",
-    "wrangler": "4.50.0"
+    "wrangler": "4.172.1"
   }
 }

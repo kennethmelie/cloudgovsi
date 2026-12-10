@@ -374,6 +374,19 @@ async function tick(env: Env, db: Db) {
   }
 }
 
+/** Liveness and dependency check for monitoring: no secrets, no tenant data. */
+async function health(env: Env) {
+  const t0 = Date.now();
+  const check = async (fn: () => Promise<unknown>) => { const s = Date.now(); try { await fn(); return { ok: true, ms: Date.now() - s }; } catch (e: any) { console.error(JSON.stringify({ at: 'health', error: String(e?.message || e).slice(0, 200) })); return { ok: false, ms: Date.now() - s }; } };
+  const [database, storage] = await Promise.all([
+    check(() => new Db(env, 'service').select('workspaces', 'select=id&limit=1')),
+    check(() => env.DOCS.list({ limit: 1 })),
+  ]);
+  const config = { supabase: !!env.SUPABASE_URL, ai: !!env.ANTHROPIC_API_KEY, sam: !!env.SAM_API_KEY, mail: !!(env as any).MAILER, browser: !!(env as any).BROWSER };
+  const ok = database.ok && storage.ok && config.supabase && config.ai;
+  return new Response(JSON.stringify({ ok, version: '1.1.0', checks: { database, storage, config }, ms: Date.now() - t0 }), { status: ok ? 200 : 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+
 /** GET routes that run AI work. */
 const AI_GETS = new Set(['capability']);
 /** Writes a read-only seat may still make. */
@@ -381,13 +394,19 @@ const VIEWER_WRITES = new Set(['POST notes']);
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const t0 = Date.now();
     const res = await this.handle(req, env);
     const t = (req as any).__tenant as TenantEnv | undefined;
     if (t) ctx.waitUntil(flushUsage(env, t));
-    if (!new URL(req.url).pathname.startsWith('/api/')) return res;
+    const path = new URL(req.url).pathname;
+    if (!path.startsWith('/api/')) return res;
+    const rid = req.headers.get('cf-ray') || '';
+    // One structured line per API call: what, how long, which workspace, AI calls made. No bodies, no tokens.
+    console.log(JSON.stringify({ at: 'req', rid, m: req.method, p: path.split('/').slice(0, 3).join('/'), s: res.status, ms: Date.now() - t0, ws: t?.__ws, ai: t?.__calls?.n }));
     // API responses: no sniffing, no framing, never cached; HTML reports (briefs, capability statements) run no scripts.
     const h = new Headers(res.headers);
     h.set('x-content-type-options', 'nosniff');
+    if (rid) h.set('x-request-id', rid);
     h.set('referrer-policy', 'strict-origin-when-cross-origin');
     if (!h.has('cache-control')) h.set('cache-control', 'no-store');
     if (/text\/html/.test(h.get('content-type') || '')) h.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
@@ -405,13 +424,19 @@ export default {
       } catch (e: any) { return json({ error: e?.message || 'Server error' }, e instanceof HttpError ? e.status : 500); }
     }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (url.pathname === '/api/health') return health(env);
+    // Request size limit (uploads go through /api/docs with their own 20 MB cap).
+    const len = Number(req.headers.get('content-length') || 0);
+    if (len > 1_000_000 && url.pathname !== '/api/docs') return json({ error: 'That request is too large (limit 1 MB).' }, 413);
     try {
       return await api(req, env, url);
     } catch (e: any) {
       if (e instanceof HttpError && e.message === 'no_workspace') return json({ error: 'no_workspace' }, 409);
-      const status = e instanceof HttpError ? e.status : 500;
-      if (status === 500) console.error(e);
-      return json({ error: e?.message || 'Server error' }, status);
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      // Unexpected: log it with the request id; show people a reference, not internals.
+      const rid = req.headers.get('cf-ray') || crypto.randomUUID().slice(0, 8);
+      console.error(JSON.stringify({ at: 'api', rid, method: req.method, path: url.pathname, error: String(e?.stack || e).slice(0, 1500) }));
+      return json({ error: `Something went wrong. Reference ${rid}.` }, 500);
     }
   },
 

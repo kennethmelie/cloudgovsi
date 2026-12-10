@@ -1,8 +1,8 @@
 # CloudGovSI
 
-Government contract capture for CloudOneSoftware LLC. Formerly GovNexus. No AWS.
+Multi-company government contract capture, operated by CloudOneSoftware LLC. Formerly GovNexus. No AWS. See docs/ARCHITECTURE.md for the architecture and the multi-tenant security model.
 
-- **Finds** opportunities on SAM.gov and NJSTART from their public search pages, every morning and on demand, and from Public Purchase and IonWave bid-notice emails as they arrive. CloudGovSI never signs in anywhere. Every result links straight to its listing.
+- **Finds** opportunities from the SAM.gov API, NJSTART, Grants.gov, agency forecasts (DHS, GSA Acquisition Gateway) and local bid pages every morning and on demand, and from Public Purchase, IonWave, BidNet Direct and APEX bid-match emails as they arrive. CloudGovSI never signs in anywhere. Every result links straight to its listing.
 - **Scores** each one with Claude for pWin as prime contractor, with no subcontractors. A 70–100% slider (default 85%) sets the bar.
 - **Breaks down** a selected contract into requirement tabs: eligibility, technical, forms and certifications, pricing, past performance, personnel, submission, and a compliance matrix.
 - **Fills** the application with Claude from the capture profile, and asks for anything only the company knows.

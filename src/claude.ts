@@ -18,7 +18,7 @@ async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens:
   if (t.__blocked) throw new HttpError(402, t.__blocked);
   if (t.__calls) t.__calls.n++;
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, 'ANTHROPIC_API_KEY is not set.');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  const init: RequestInit = {
     method: 'POST',
     headers: {
       'x-api-key': env.ANTHROPIC_API_KEY,
@@ -33,8 +33,22 @@ async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens:
         { type: 'text', text: prompt + '\n\nReply with the JSON only, no prose and no code fence.' },
       ] }],
     }),
-  });
-  if (!r.ok) throw new HttpError(502, 'Claude: ' + (await r.text()).slice(0, 300));
+  };
+  // Transient failures (rate limit, overload, network) are retried twice with backoff; each try is capped at 4 minutes.
+  let r: Response | null = null, last = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      r = await fetch('https://api.anthropic.com/v1/messages', { ...init, signal: AbortSignal.timeout(240000) });
+      if (r.ok || ![408, 409, 429, 500, 502, 503, 504, 529].includes(r.status)) break;
+      last = `status ${r.status}`;
+    } catch (e: any) { last = String(e?.name || e); r = null; if (e?.name === 'TimeoutError') break; }
+    if (attempt < 2) await new Promise(res => setTimeout(res, (attempt + 1) * 4000));
+  }
+  if (!r) throw new HttpError(503, 'The AI service did not answer in time. Try again in a minute.');
+  if (!r.ok) {
+    console.error(JSON.stringify({ at: 'claude', status: r.status, last, body: (await r.text()).slice(0, 300) }));
+    throw new HttpError(r.status === 429 || r.status === 529 ? 503 : 502, r.status === 429 || r.status === 529 ? 'The AI service is busy. Try again in a minute.' : 'The AI service returned an error. Try again.');
+  }
   const data: any = await r.json();
   const text: string = (data.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('');
   try { return parseLoose<T>(text); }
