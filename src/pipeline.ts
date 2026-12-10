@@ -242,7 +242,9 @@ export async function draft(env: Env, db: Db, ws: string, id: string, answers: R
   const existing = (prev?.fields || []).map((f: any) => ({ id: f.id, label: f.label, value: f.value }));
   const r: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, draftPrompt(o, req.overview, reqs, await profileOf(db, ws), merged, existing, await libraryFor(db, ws)) + (guide ? '\n' + guide : ''), 16000);
   const fields = (r.fields || []).map((f: any) => ({ id: slug(f.id || f.label), section: String(f.section || 'Other'), label: String(f.label || ''), value: String(f.value || ''), needsInput: !!f.needsInput, question: String(f.question || '') }));
-  await db.upsert('drafts', { workspace_id: ws, opportunity_id: id, fields, answers: merged, drafted_at: new Date().toISOString() }, 'workspace_id,opportunity_id');
+  // Keep the draft being replaced, so a re-draft never loses edits.
+  const keep = (prev?.fields || []).length ? { previous_fields: prev.fields, previous_at: new Date().toISOString() } : {};
+  await db.upsert('drafts', { workspace_id: ws, opportunity_id: id, fields, answers: merged, drafted_at: new Date().toISOString(), ...keep }, 'workspace_id,opportunity_id');
   if (['new', 'qualify'].includes(o.stage || 'new')) await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'write' });
   await db.audit(ws, 'draft', `${id}: ${fields.length} fields`);
 }
