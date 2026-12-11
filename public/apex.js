@@ -4,7 +4,7 @@
 const C = window.CGS; const { S, $, esc } = C;
 const U = { d: null, msg: '', err: '', edit: false };
 const MARK = { pass: '✓', warn: '!', fail: '✗' };
-const KIND = { counseling: 'Counseling session', proposal_review: 'Proposal review', bid_match: 'Bid match', registration: 'Registration help', training: 'Training', event: 'Event or matchmaking', award_report: 'Award reported', other: 'Other' };
+const KIND = { counseling: 'Counseling session', proposal_review: 'Proposal review', bid_match: 'Bid match', registration: 'Registration help', training: 'Training', event: 'Event or matchmaking', sblo_referral: 'Referral to a prime\'s Small Business Liaison Officer (SBLO)', award_report: 'Award reported', other: 'Other' };
 const STATUS = { not_registered: 'Not signed up yet', signed_up: 'Signed up, waiting for a counselor', assigned: 'Counselor assigned', active: 'Working with a counselor' };
 const v = (o, k) => esc(o?.[k] ?? '');
 
@@ -25,8 +25,8 @@ function view() {
   </div>
   ${U.edit ? editForm(D) : ''}
   <div class="apx-grid">
-    <div class="cgcard"><h4>Readiness against the program's goals <small class="muted">${A.checks.filter(c => c.status === 'pass').length} of ${A.checks.length} done</small></h4>
-      <ul class="apx-checks">${A.checks.map(c => `<li><span class="m ${c.status}" aria-label="${c.status}">${MARK[c.status]}</span><div><b>${esc(c.name)}</b><small>${esc(c.detail)}</small>${c.fix ? `<small>→ ${esc(c.fix)}${c.link ? ` <a href="${esc(c.link)}" target="_blank" rel="noopener">Open</a>` : ''}</small>` : ''}</div></li>`).join('')}</ul></div>
+    <div class="cgcard"><h4>Readiness against DoD's ${esc(P.version)} <small class="muted">${A.checks.filter(c => c.status === 'pass').length} of ${A.checks.length} done · <b>${esc(A.category)}</b></small></h4>
+      <ul class="apx-checks">${A.checks.map(c => `<li><span class="m ${c.status}" aria-label="${c.status}">${MARK[c.status]}</span><div><b>${esc(c.name)}</b>${c.metric ? ` <span class="apx-metric" title="${esc(c.goal)}">${esc(c.metric)}</span>` : ''}<small>${esc(c.detail)}</small>${c.fix ? `<small>→ ${esc(c.fix)}${c.link ? ` <a href="${esc(c.link)}" target="_blank" rel="noopener">Open</a>` : ''}</small>` : ''}</div></li>`).join('')}</ul></div>
     <div>
       <div class="cgcard"><h4>Ask your counselor</h4>${D.asks.length ? `<ol class="fwul">${D.asks.map(a => `<li>${esc(a)}</li>`).join('')}</ol>` : '<p class="muted">Nothing open. Bring your next bid for a proposal review.</p>'}<p class="muted">These are on the counselor brief. Invite your counselor as a free adviser seat under Workspace &amp; team so they can read your packages.</p></div>
       <div class="cgcard"><h4>Results to report <small class="muted">centers ask clients to report every award</small></h4>
@@ -35,6 +35,7 @@ function view() {
       ${D.upcoming.length ? `<div class="cgcard"><h4>Coming up</h4><ul class="fwul">${D.upcoming.map(u => `<li><b>${esc(u.next_date)}</b> ${esc(u.next_step || u.topic)}</li>`).join('')}</ul></div>` : ''}
     </div>
   </div>
+  ${awardsCard(D)}
   ${eventsCard(D)}
   ${certCard(D)}
   ${capCard()}
@@ -42,10 +43,36 @@ function view() {
   <div class="cgcard"><h4>Log a session or request</h4>
     <div class="bar"><select id="axKind" style="width:auto">${Object.entries(KIND).filter(([k]) => k !== 'award_report').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input id="axDay" type="date" value="${new Date().toLocaleDateString('en-CA')}" style="width:auto"><input id="axTopic" placeholder="What it was about" style="flex:2"></div>
     <div class="bar"><input id="axNext" placeholder="Next step (optional)" style="flex:2"><input id="axNextDate" type="date" style="width:auto" aria-label="Next step date"><select id="axOpp" style="flex:1"><option value="">Not about one bid</option>${Object.values(S.opps || {}).filter(o => ['qualify', 'write', 'ready', 'submitted'].includes(o.stage)).slice(0, 80).map(o => `<option value="${esc(o.id)}">${esc(String(o.title).slice(0, 60))}</option>`).join('')}</select><button class="pri" id="axLog">Log it</button></div>
-    <textarea id="axNotes" rows="2" placeholder="Notes (optional)"></textarea></div>
+    <p class="muted" style="margin:8px 0 4px">What it covered (centers count these for DoD's Goals and Metrics)</p>
+    <div class="apx-tags">${Object.entries(D.topics || {}).map(([k, t]) => `<label title="${esc(t.metric)}"><input type="checkbox" class="axTp" value="${k}">${esc(t.label)}</label>`).join('')}</div>
+    <textarea id="axNotes" rows="2" placeholder="Notes (optional)" style="margin-top:8px"></textarea></div>
   <div class="cgcard"><h4>History <small class="muted">${D.engagements.length}</small></h4>
-    ${D.engagements.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Topic</th><th>Next</th><th></th></tr></thead><tbody>${D.engagements.map(e => `<tr><td data-l="Date" class="nowrap">${esc(e.day)}</td><td data-l="Kind">${esc(KIND[e.kind] || e.kind)}</td><td data-l="Topic" class="nm">${esc(e.topic)}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</td><td data-l="Next">${e.next_step ? `${esc(e.next_step)}${e.next_date ? ` <small class="muted">${esc(e.next_date)}</small>` : ''}${e.done ? ' ✓' : ''}` : '—'}</td><td class="nowrap">${e.next_step && !e.done ? `<button class="ghost" data-axdone="${e.id}">Done</button> ` : ''}<button class="ghost" data-axdel="${e.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing logged yet. Log each counseling session, proposal review and event; it keeps your history in one place and feeds the counselor brief.</p>'}</div>
+    ${D.engagements.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Topic</th><th>Next</th><th></th></tr></thead><tbody>${D.engagements.map(e => `<tr><td data-l="Date" class="nowrap">${esc(e.day)}</td><td data-l="Kind">${esc(KIND[e.kind] || e.kind)}</td><td data-l="Topic" class="nm">${esc(e.topic)}${(e.topics || []).length ? `<small>${e.topics.map(k => esc(D.topics?.[k]?.label || k)).join(' · ')}</small>` : ''}${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</td><td data-l="Next">${e.next_step ? `${esc(e.next_step)}${e.next_date ? ` <small class="muted">${esc(e.next_date)}</small>` : ''}${e.done ? ' ✓' : ''}` : '—'}</td><td class="nowrap">${e.next_step && !e.done ? `<button class="ghost" data-axdone="${e.id}">Done</button> ` : ''}<button class="ghost" data-axdel="${e.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing logged yet. Log each counseling session, proposal review and event; it keeps your history in one place and feeds the counselor brief.</p>'}</div>
   <p class="muted">What centers do: ${P.services.map(esc).join(' · ')}. What they ask of clients: ${P.clientDuties.map(esc).join(' · ')}. APEX bid-match emails sent to your workspace bid inbox are read onto the board automatically.</p>`;
+}
+
+const LEVEL = { dod: 'Federal, DoD (DIB)', federal: 'Federal, non-DoD (GIB(F))', state: 'State (GIB(S/L))', local: 'Local (GIB(S/L))' };
+function awardsCard(D) {
+  const aw = D.awards || [];
+  if (!aw.length) return '';
+  const done = a => a.awardedOn && a.contractNumber && a.contribution;
+  const cur = aw.find(a => a.id === U.aw);
+  return `<div class="cgcard"><h4>Award details for the report <small class="muted">${aw.filter(done).length} of ${aw.length} complete · what DoD's Goals and Metrics and the center's success stories ask for</small></h4>
+  <div class="scroll"><table class="stack"><thead><tr><th>Award</th><th>Level</th><th>Prime or sub</th><th>Award date</th><th>Contract number</th><th></th></tr></thead><tbody>${aw.map(a => `<tr><td data-l="Award" class="nm">${esc(a.title)}<small>${esc(a.agency || '')}${a.amount ? ' · $' + Number(a.amount).toLocaleString() : ''}</small></td><td data-l="Level">${esc(LEVEL[a.level] || '')}</td><td data-l="Prime or sub">${a.role === 'sub' ? 'Subcontract' + (a.prime ? ' to ' + esc(a.prime) : '') : 'Prime'}</td><td data-l="Award date" class="nowrap">${esc(a.awardedOn || '—')}</td><td data-l="Contract">${esc(a.contractNumber || '—')}</td><td class="nowrap"><button class="ghost" data-axaw="${esc(a.id)}">${done(a) ? 'Edit' : 'Complete'}</button></td></tr>`).join('')}</tbody></table></div>
+  ${cur ? `<div class="apx-grid" style="margin-top:10px">
+    <label>Prime or subcontract<select id="awRole"><option value="prime">Prime contract</option><option value="sub" ${cur.role === 'sub' ? 'selected' : ''}>Subcontract</option></select></label>
+    <label>Prime contractor (if subcontract)<input id="awPrime" value="${v(cur, 'prime')}"></label>
+    <label>Buyer level<select id="awLevel">${Object.entries(LEVEL).map(([k, l]) => `<option value="${k}" ${cur.level === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Award date<input id="awDate" type="date" value="${v(cur, 'awardedOn')}"></label>
+    <label>Contract or award number<input id="awNum" value="${v(cur, 'contractNumber')}"></label>
+    <label>Contracting agency point of contact<input id="awCo" value="${v(cur, 'coName')}"></label>
+    <label>Point of contact phone<input id="awCoP" value="${v(cur, 'coPhone')}"></label>
+    <label>Jobs created or retained<input id="awJobs" type="number" min="0" value="${v(cur, 'jobs')}"></label>
+  </div>
+  <label style="display:block;margin-top:8px">The issue: what the company needed<textarea id="awIssue" rows="2">${v(cur, 'issue')}</textarea></label>
+  <label style="display:block;margin-top:8px">The center's contribution and the tangible result<textarea id="awHelp" rows="2">${v(cur, 'contribution')}</textarea></label>
+  <div class="bar" style="margin-top:8px"><button class="pri" id="awSave" data-id="${esc(cur.id)}">Save award details</button><button class="ghost" data-axaw="">Close</button></div>` : ''}
+  <p class="muted">These fill the award report (CSV). Centers count awards to 8(a), HUBZone, SDVOSB and WOSB clients (items 2.1-2.4) and keep success stories with the buyer's contact, contract number, value and what the center did.</p></div>`;
 }
 
 function eventsCard(D) {
@@ -97,15 +124,18 @@ function editForm(D) {
     <label>Mentor-Protégé agreement (DoD or SBA, mentor name)<input id="axMpp" value="${v(R, 'mpp')}" placeholder="None"></label>
     <label>CMMC target<select id="axCmmc">${['', 'Level 1 (self-assessment)', 'Level 2 (self-assessment)', 'Level 2 (C3PAO certification)', 'Level 3'].map(x => `<option ${R.cmmcTarget === x ? 'selected' : ''} value="${esc(x)}">${x || 'Not chosen'}</option>`).join('')}</select></label>
   </div>
-  <p class="muted" style="margin:12px 0 6px">DIB/GIB readiness (DoD Goals and Metrics 1.2)</p>
-  <div class="apx-tags">
-    <label><input type="checkbox" id="axResp" ${R.responsibilityCheck ? 'checked' : ''}>Contractor responsibility self-check done (FAR 9.104: finances, record, integrity, systems)</label>
-    <label><input type="checkbox" id="axMkt" ${R.marketingStrategy ? 'checked' : ''}>Competitive marketing strategy written (target agencies, primes, codes)</label>
-    <label><input type="checkbox" id="axF21" ${R.far52204_21 ? 'checked' : ''}>FAR 52.204-21 basic safeguarding implemented</label>
+  <div class="apx-tags" style="margin-top:10px">
+    <label><input type="checkbox" id="axF21" ${R.far52204_21 ? 'checked' : ''}>FAR 52.204-21 basic safeguarding implemented (Goal 4)</label>
   </div>
-  <div class="apx-grid" style="margin-top:8px">
-    <label>Business controls in place (accounting, timekeeping, invoicing)<input id="axCtl" value="${v(R, 'businessControls')}" placeholder="e.g. QuickBooks with job costing; DCAA-ready timekeeping"></label>
-    <label>Employees<input id="axEmp" type="number" min="0" value="${v(R, 'employees')}"></label>
+  <p class="muted" style="margin:12px 0 6px">SBA certifications (Goal 2, items 2.1-2.4): the date each was granted, blank if not certified</p>
+  <div class="apx-grid">${(D.certKeys || []).map(c => `<label>${esc(c.name)} certified on<input type="date" class="axCd" data-k="${c.k}" value="${esc(R.certDates?.[c.k] || '')}"></label>`).join('')}</div>
+  <p class="muted" style="margin:12px 0 6px">Goal 7 data collection points (${esc(D.program.version)}, Appendix II; * required)</p>
+  <div class="apx-grid">
+    <label>Meeting date with the center *<input id="axG7" type="date" value="${v(R, 'goal7MeetingOn')}"></label>
+    <label>Point of contact name *<input id="axPocN" value="${v(R, 'pocName')}"></label>
+    <label>Point of contact email *<input id="axPocE" type="email" value="${v(R, 'pocEmail')}"></label>
+    <label>Phone number<input id="axPhone" value="${v(R, 'phone')}"></label>
+    <label>Number of employees<input id="axEmp" type="number" min="0" value="${v(R, 'employees')}"></label>
     <label>Website<input id="axWeb" value="${v(R, 'website')}" placeholder="https://"></label>
     <label class="chk" style="align-self:end"><input type="checkbox" id="axIP" ${R.ownIP ? 'checked' : ''}> We own the intellectual property in what we sell</label>
     <label class="chk" style="align-self:end"><input type="checkbox" id="axIPF" ${R.ipForeignLicense ? 'checked' : ''}> We license that technology to a foreign national or entity</label>
@@ -114,7 +144,7 @@ function editForm(D) {
     <label>Annual production capacity (if commercial)<input id="axCap2" value="${v(R, 'productionCapacity')}" placeholder="e.g. 50 enterprise deployments a year"></label>
     <label>Technology Readiness Level (if not commercial)<select id="axTrl">${(D.trl || []).map((t, i) => `<option value="${i}" ${Number(R.trl || 0) === i ? 'selected' : ''}>${esc(t || 'Not set')}</option>`).join('')}</select></label>
   </div>
-  <p class="muted" style="margin:12px 0 6px">DoD Critical Technology Areas your work supports</p>
+  <p class="muted" style="margin:12px 0 6px">Key technology areas of critical and emerging technologies your work supports (Appendix III) *</p>
   <div class="apx-tags">${D.criticalTech.map(t => `<label><input type="checkbox" class="axCt" value="${esc(t)}" ${(R.criticalTech || []).includes(t) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
   <div class="bar" style="margin-top:10px"><button class="pri" id="axSave">Save</button></div></div>`;
 }
@@ -126,15 +156,17 @@ async function click(e) {
   if (t.id === 'axEvents') { t.disabled = true; await act(() => C.api('apexevents', 'POST'), 'Calendar checked.'); return true; }
   const pl = t.closest('[data-axplan]'); if (pl) { const e = (U.d.events || []).find(x => x.id === pl.dataset.axplan); if (e) await act(() => C.api('apex', 'POST', { kind: 'training', topic: e.title, next_step: 'Attend (signed up on the center calendar)', next_date: e.date, notes: [e.time, e.url].filter(Boolean).join(' · ') }), 'Added to your log with the date.'); return true; }
   if (t.id === 'axEdit') { U.edit = !U.edit; view(); return true; }
+  const aw = t.closest('[data-axaw]'); if (aw) { U.aw = aw.dataset.axaw || null; view(); return true; }
+  if (t.id === 'awSave') { t.disabled = true; const id = t.dataset.id; await act(() => C.api('apex', 'PUT', { award: { id, role: $('#awRole').value, prime: $('#awPrime').value, level: $('#awLevel').value, awardedOn: $('#awDate').value, contractNumber: $('#awNum').value, coName: $('#awCo').value, coPhone: $('#awCoP').value, jobs: $('#awJobs').value, issue: $('#awIssue').value, contribution: $('#awHelp').value } }), 'Award details saved.'); U.aw = null; view(); return true; }
   if (t.id === 'axBrief') { download('apexbrief', 'apex-brief.html').catch(err => { U.err = err.message; view(); }); return true; }
   if (t.id === 'axMetrics') { download('apexmetrics', 'apex-goals-metrics-record.csv').catch(err => { U.err = err.message; view(); }); return true; }
   if (t.id === 'axReport') { download('apexreport', 'apex-award-report.csv').catch(err => { U.err = err.message; view(); }); return true; }
   if (t.id === 'axSave') {
     t.disabled = true;
-    await act(() => C.api('apex', 'PUT', { center: $('#axCenter').value, status: $('#axStatus').value, signupUrl: $('#axSignup').value, clientId: $('#axClient').value, counselorName: $('#axCName').value, counselorEmail: $('#axCEmail').value, fociAttestedOn: $('#axFoci').value, foreignOwnership: $('#axForeign').checked, sprsScore: $('#axSprs').value, sprsDate: $('#axSprsDate').value, cmmcTarget: $('#axCmmc').value, mpp: $('#axMpp').value, responsibilityCheck: $('#axResp').checked, marketingStrategy: $('#axMkt').checked, far52204_21: $('#axF21').checked, businessControls: $('#axCtl').value, employees: $('#axEmp').value, website: $('#axWeb').value, ownIP: $('#axIP').checked, ipForeignLicense: $('#axIPF').checked, ipOwner: $('#axIPO').value, commercial: $('#axCom').checked, productionCapacity: $('#axCap2').value, trl: $('#axTrl').value, criticalTech: [...document.querySelectorAll('.axCt:checked')].map(x => x.value) }), 'Saved.');
+    await act(() => C.api('apex', 'PUT', { center: $('#axCenter').value, status: $('#axStatus').value, signupUrl: $('#axSignup').value, clientId: $('#axClient').value, counselorName: $('#axCName').value, counselorEmail: $('#axCEmail').value, fociAttestedOn: $('#axFoci').value, foreignOwnership: $('#axForeign').checked, sprsScore: $('#axSprs').value, sprsDate: $('#axSprsDate').value, cmmcTarget: $('#axCmmc').value, mpp: $('#axMpp').value, far52204_21: $('#axF21').checked, goal7MeetingOn: $('#axG7').value, pocName: $('#axPocN').value, pocEmail: $('#axPocE').value, phone: $('#axPhone').value, certDates: Object.fromEntries([...document.querySelectorAll('.axCd')].map(x => [x.dataset.k, x.value])), employees: $('#axEmp').value, website: $('#axWeb').value, ownIP: $('#axIP').checked, ipForeignLicense: $('#axIPF').checked, ipOwner: $('#axIPO').value, commercial: $('#axCom').checked, productionCapacity: $('#axCap2').value, trl: $('#axTrl').value, criticalTech: [...document.querySelectorAll('.axCt:checked')].map(x => x.value) }), 'Saved.');
     U.edit = false; view(); return true;
   }
-  if (t.id === 'axLog') { t.disabled = true; await act(() => C.api('apex', 'POST', { kind: $('#axKind').value, day: $('#axDay').value, topic: $('#axTopic').value, next_step: $('#axNext').value, next_date: $('#axNextDate').value, opportunity_id: $('#axOpp').value, notes: $('#axNotes').value }), 'Logged.'); return true; }
+  if (t.id === 'axLog') { t.disabled = true; await act(() => C.api('apex', 'POST', { kind: $('#axKind').value, day: $('#axDay').value, topic: $('#axTopic').value, next_step: $('#axNext').value, next_date: $('#axNextDate').value, opportunity_id: $('#axOpp').value, notes: $('#axNotes').value, topics: [...document.querySelectorAll('.axTp:checked')].map(x => x.value) }), 'Logged.'); return true; }
   if (t.id === 'axReported') { t.disabled = true; await act(async () => { const r = await C.api('apexreported', 'POST'); U.msg = `${r.reported} award${r.reported === 1 ? '' : 's'} marked reported.`; }, ''); if (!U.msg) U.msg = 'Done.'; return true; }
   const dn = t.closest('[data-axdone]'); if (dn) { await act(() => C.api('apex/' + dn.dataset.axdone, 'PATCH', { done: true }), 'Marked done.'); return true; }
   const dl = t.closest('[data-axdel]'); if (dl) { if (dl.dataset.sure !== '1') { dl.dataset.sure = '1'; dl.textContent = 'Click again'; return true; } await act(() => C.api('apex/' + dl.dataset.axdel, 'DELETE'), 'Deleted.'); return true; }

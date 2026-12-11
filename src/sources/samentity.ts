@@ -1,6 +1,6 @@
 /**
  * Reconciles the capture profile with the company's live SAM.gov entity registration (public data,
- * Entity Management API v3): registration status and expiry, CAGE, legal name, NAICS codes and the
+ * Entity Management API v3): registration status and expiry, CAGE, legal name, address, NAICS and PSC codes and the
  * small-business flag SAM records for each code. SAM.gov is the source of truth for these fields.
  */
 import { Db } from '../db';
@@ -8,7 +8,7 @@ import { Env, HttpError } from '../types';
 
 export type SamEntity = {
   uei: string; cage: string; legalName: string; dba: string; status: string; expires: string; activated: string;
-  purpose: string; naics: { code: string; small: boolean; primary: boolean; desc: string }[]; address: string; checkedAt: string;
+  purpose: string; naics: { code: string; small: boolean; primary: boolean; desc: string }[]; psc: string[]; address: string; checkedAt: string;
 };
 
 export async function samEntity(env: Env, uei: string): Promise<SamEntity> {
@@ -26,7 +26,8 @@ export async function samEntity(env: Env, uei: string): Promise<SamEntity> {
     status: reg.registrationStatus || '', expires: (reg.registrationExpirationDate || '').slice(0, 10), activated: (reg.activationDate || '').slice(0, 10),
     purpose: reg.purposeOfRegistrationDesc || '',
     naics: (gs.naicsList || []).map((n: any) => ({ code: String(n.naicsCode), small: n.sbaSmallBusiness === 'Y', primary: String(n.naicsCode) === String(gs.primaryNaics), desc: n.naicsDescription || '' })),
-    address: [a.addressLine1, a.city, a.stateOrProvinceCode, a.zipCode].filter(Boolean).join(', '),
+    psc: (gs.pscList || []).map((x: any) => String(x.pscCode || '')).filter(Boolean),
+    address: [a.addressLine1, a.city, a.stateOrProvinceCode, String(a.zipCode || '').slice(0, 5)].filter(Boolean).join(', '),
     checkedAt: new Date().toISOString(),
   };
 }
@@ -49,11 +50,12 @@ export async function reconcileProfile(env: Env, db: Db, ws: string, apply = tru
   if (p.cage && s.cage && p.cage !== s.cage) issues.push({ field: 'CAGE', profile: p.cage, sam: s.cage, action: 'Profile updated to the SAM.gov CAGE.' });
   if (s.legalName && p.legalName && p.legalName.replace(/\W/g, '').toLowerCase() !== s.legalName.replace(/\W/g, '').toLowerCase()) issues.push({ field: 'Legal name', profile: p.legalName, sam: s.legalName, action: 'Use the SAM.gov legal name exactly on every form.' });
   if (notOnSam.length) issues.push({ field: 'NAICS', profile: notOnSam.join(', '), sam: 'not on registration', action: 'Add these codes to the SAM.gov registration, or bids under them will flag. Small-business status cannot be claimed for codes not registered.' });
+  if (!s.psc.length) issues.push({ field: 'PSC', profile: '', sam: 'none on registration', action: 'Add FSC/PSC codes to the SAM.gov registration: buyers search by them, and DoD\'s DIB/GIB-ready criteria (APEX Goals and Metrics 2.1) require them.' });
   if (notInProfile.length) issues.push({ field: 'NAICS', profile: 'missing', sam: notInProfile.join(', '), action: 'Added to the profile so scans and scoring use them.' });
   const sizeStatus = small.length ? `Small business under NAICS ${small.join(', ')} (per SAM.gov registration, checked ${today})` : `SAM.gov shows no NAICS code with small business status (checked ${today})`;
   if (p.sizeStatus !== sizeStatus) issues.push({ field: 'Size status', profile: p.sizeStatus || '', sam: sizeStatus, action: 'Profile updated from SAM.gov.' });
   if (apply) {
-    const next = { ...p, cage: s.cage || p.cage, sizeStatus, naics: [...new Set([...mine, ...notInProfile])], samRegistration: { status: s.status, expires: s.expires, activated: s.activated, legalName: s.legalName, smallUnder: small, allNaics: all, checkedAt: s.checkedAt }, updatedAt: new Date().toISOString() };
+    const next = { ...p, cage: s.cage || p.cage, sizeStatus, naics: [...new Set([...mine, ...notInProfile])], samRegistration: { status: s.status, expires: s.expires, activated: s.activated, legalName: s.legalName, smallUnder: small, allNaics: all, psc: s.psc, address: s.address, checkedAt: s.checkedAt }, updatedAt: new Date().toISOString() };
     await db.upsert('capture_profiles', { workspace_id: ws, data: next, updated_at: new Date().toISOString() }, 'workspace_id');
     await db.audit(ws, 'reconcile', `profile vs SAM.gov: ${issues.length} difference${issues.length === 1 ? '' : 's'}; registration ${s.status} to ${s.expires}; small under ${small.join('/') || 'none'}`);
   }
