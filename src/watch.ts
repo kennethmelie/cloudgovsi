@@ -66,7 +66,7 @@ export async function removeWatch(db: Db, ws: string, id: string) {
 }
 
 function newsPrompt(snap: Snapshot, track: string[]) {
-  return `Below is text and links from a government-contracting news page or contract announcement. List ONLY the items that are about a name in TRACKED (agency, company or program) or that award or announce software, IT, cloud, cybersecurity, data, GIS, AI or education technology work; skip everything else. At most 30 items, newest first; keep each title under 160 characters (for a contract: who won, how much, from whom, for what).
+  return `Below is text and links from a government-contracting news page or contract announcement. List ONLY the items that are about a name in TRACKED (agency, company or program) or that award or announce software, IT, cloud, cybersecurity, data, GIS, AI or education technology work; skip everything else. On a contract announcement page every contract names an agency, so there keep only the software, IT, cloud, cybersecurity, data, GIS, AI or education technology contracts. At most 30 items, newest first; keep each title under 160 characters (for a contract: who won, how much, from whom, for what).
 Mark "matched" with the TRACKED names the item is about, or ["Your line of work"] for an IT/software item with no tracked name. Never invent an item; copy each url exactly from LINKS (several items may share one url).
 TRACKED: ${JSON.stringify(track.slice(0, 80))}
 Return JSON: [{"title":"","url":"","published":"YYYY-MM-DD or empty","matched":[""]}]
@@ -184,9 +184,14 @@ export async function usaspendingAwards(naics: string[], days = 14, minValue = 2
 }
 
 /** The full text of the newest posts a feed links to, each paragraph tagged with its post's link. */
-export async function expandPosts(feed: Snapshot, n = 3): Promise<Snapshot | null> {
+export async function expandPosts(feed: Snapshot, n = 3, env?: Env): Promise<Snapshot | null> {
   const posts = feed.links.slice(0, n);
-  const pages = await Promise.all(posts.map(l => fetchSnapshot(l.h).catch(() => null)));
+  let pages = await Promise.all(posts.map(l => fetchSnapshot(l.h).catch(() => null)));
+  // Sites that refuse plain reads (defense.gov) usually render for the hosted browser: newest post first, one minute at most.
+  if (env && !pages.some(p => p && p.text.length > 500)) {
+    const first = await Promise.race([snapshot(env, posts[0].h).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 60000))]);
+    pages = [first];
+  }
   const parts = pages.map((p, i) => p && p.text.length > 500 ? `=== POST: ${posts[i].t} | LINK: ${posts[i].h} ===\n${p.text.slice(0, 18000)}` : '').filter(Boolean);
   return parts.length ? { text: parts.join('\n\n'), links: posts } : null;
 }
@@ -235,7 +240,7 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
   }
   let snap = /\/(feed|rss)(\/|\.xml)?$|\.xml$|atom|rss\.ashx/i.test(url) ? await feedSnapshot(url) : await fetchSnapshot(url);
   // Contract announcement feeds list one post per day; the contracts are inside each post, so read the latest posts in full.
-  if (snap && page.kind === 'news' && /defense\.gov/.test(url)) snap = (await expandPosts(snap, 3)) || snap;
+  if (snap && page.kind === 'news' && /defense\.gov/.test(url)) snap = (await expandPosts(snap, 3, env)) || snap;
   if (!snap || snap.text.length < 200) snap = (await feedSnapshot(url.replace(/\/?$/, '/feed/'))) || null;
   if ((!snap || snap.text.length < 200) && page.kind === 'news') {
     // A news site that turns away automated readers: its headlines from Google News's public feed for that site.

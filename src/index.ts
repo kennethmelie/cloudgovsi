@@ -408,6 +408,7 @@ export default {
     h.set('x-content-type-options', 'nosniff');
     if (rid) h.set('x-request-id', rid);
     h.set('referrer-policy', 'strict-origin-when-cross-origin');
+    h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
     if (!h.has('cache-control')) h.set('cache-control', 'no-store');
     if (/text\/html/.test(h.get('content-type') || '')) h.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
