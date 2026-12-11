@@ -37,7 +37,7 @@ export const CATALOG: { name: string; url: string; kind: WatchKind; area: string
   { name: 'NJ DEP grant and loan programs (demand signals for town and county IT buys)', url: 'https://dep.nj.gov/grantandloanprograms/', kind: 'signal', area: 'NJ grant signals' },
   { name: 'Jersey City — Requests for Proposals', url: 'https://www.jerseycitynj.gov/jobs/requests_for_proposal', kind: 'bids', area: 'NJ local' },
   { name: 'Contract awards in your NAICS codes (USASpending.gov, new awards, last 14 days)', url: 'https://www.usaspending.gov/search', kind: 'news', area: 'Award news' },
-  { name: 'Pentagon daily contract announcements (defense.gov)', url: 'https://www.defense.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10', kind: 'news', area: 'Award news' },
+  { name: 'Pentagon daily contract announcements (defense.gov)', url: 'https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10', kind: 'news', area: 'Award news' },
 ];
 
 const ymd = () => new Date().toISOString().slice(0, 10);
@@ -184,12 +184,19 @@ export async function usaspendingAwards(naics: string[], days = 14, minValue = 2
 }
 
 /** The full text of the newest posts a feed links to, each paragraph tagged with its post's link. */
+let lastExpand = '';
 export async function expandPosts(feed: Snapshot, n = 3, env?: Env): Promise<Snapshot | null> {
   const posts = feed.links.slice(0, n);
   let pages = await Promise.all(posts.map(l => fetchSnapshot(l.h).catch(() => null)));
+  if (!pages.some(p => p && p.text.length > 500)) {
+    const probe = await fetch(posts[0]?.h || '', { headers: UAH, redirect: 'follow', signal: AbortSignal.timeout(15000) }).then(r => `HTTP ${r.status} from ${new URL(r.url).hostname}`).catch(e => 'error ' + String(e?.message || e).slice(0, 60));
+    console.log(JSON.stringify({ at: 'expandPosts', post: posts[0]?.h, plain: probe }));
+    lastExpand = 'plain read: ' + probe;
+  }
   // Sites that refuse plain reads (defense.gov) usually render for the hosted browser: newest post first, one minute at most.
   if (env && !pages.some(p => p && p.text.length > 500)) {
-    const first = await Promise.race([snapshot(env, posts[0].h).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 60000))]);
+    const first = await Promise.race([snapshot(env, posts[0].h).catch((e: any) => { lastExpand += '; browser: ' + String(e?.message || e).slice(0, 80); return null; }), new Promise<null>(r => setTimeout(() => r(null), 60000))]);
+    if (!first) lastExpand += '; browser: no page within a minute'; else if (first.text.length <= 500) lastExpand += `; browser: only ${first.text.length} characters`;
     pages = [first];
   }
   const parts = pages.map((p, i) => p && p.text.length > 500 ? `=== POST: ${posts[i].t} | LINK: ${posts[i].h} ===\n${p.text.slice(0, 18000)}` : '').filter(Boolean);
@@ -240,7 +247,8 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
   }
   let snap = /\/(feed|rss)(\/|\.xml)?$|\.xml$|atom|rss\.ashx/i.test(url) ? await feedSnapshot(url) : await fetchSnapshot(url);
   // Contract announcement feeds list one post per day; the contracts are inside each post, so read the latest posts in full.
-  if (snap && page.kind === 'news' && /defense\.gov/.test(url)) snap = (await expandPosts(snap, 3, env)) || snap;
+  let expandNote = '';
+  if (snap && page.kind === 'news' && /defense\.gov|war\.gov/.test(url)) { lastExpand = ''; const full = await expandPosts(snap, 3, env); if (full) snap = full; else expandNote = 'Showing daily headlines only; the posts would not open (' + lastExpand + ').'; }
   if (!snap || snap.text.length < 200) snap = (await feedSnapshot(url.replace(/\/?$/, '/feed/'))) || null;
   if ((!snap || snap.text.length < 200) && page.kind === 'news') {
     // A news site that turns away automated readers: its headlines from Google News's public feed for that site.
@@ -278,7 +286,7 @@ ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`, 5000);
     }
     const keep = uniqueUrls((Array.isArray(items) ? items : []).filter(i => i && i.title && /^https:\/\//.test(i.url || '') && snap.links.some(l => l.h === i.url) && (i.matched || []).length));
     if (keep.length) await db.upsert('news_items', keep.slice(0, 40).map(i => ({ workspace_id: ws, url: i.url, title: String(i.title).slice(0, 300), published: /^\d{4}-\d{2}-\d{2}$/.test(i.published || '') ? i.published : null, matched: (i.matched || []).map(String).slice(0, 6), source_name: page.name })), 'workspace_id,url');
-    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: keep.length, last_note: null });
+    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: keep.length, last_note: expandNote || null });
     return { id: page.id, found: keep.length };
   }
   const items = await claudeJSON<Listing[]>(env, env.CLAUDE_MODEL_FAST, listPrompt(snap, page.kind, page.name), 8000);
