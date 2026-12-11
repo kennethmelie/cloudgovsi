@@ -183,6 +183,14 @@ export async function usaspendingAwards(naics: string[], days = 14, minValue = 2
   }));
 }
 
+/** The full text of the newest posts a feed links to, each paragraph tagged with its post's link. */
+export async function expandPosts(feed: Snapshot, n = 3): Promise<Snapshot | null> {
+  const posts = feed.links.slice(0, n);
+  const pages = await Promise.all(posts.map(l => fetchSnapshot(l.h).catch(() => null)));
+  const parts = pages.map((p, i) => p && p.text.length > 500 ? `=== POST: ${posts[i].t} | LINK: ${posts[i].h} ===\n${p.text.slice(0, 18000)}` : '').filter(Boolean);
+  return parts.length ? { text: parts.join('\n\n'), links: posts } : null;
+}
+
 /** RSS or Atom feed into the same shape a page read gives, so news matching works the same way. */
 export async function feedSnapshot(url: string): Promise<Snapshot | null> {
   try {
@@ -225,7 +233,9 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
     await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: r.found, last_note: list.length ? null : 'Read the official feed; nothing under your NAICS codes right now.' });
     return { id: page.id, found: r.found, fresh: r.fresh, via: 'feed' };
   }
-  let snap = /\/(feed|rss)(\/|\.xml)?$|\.xml$|atom/i.test(url) ? await feedSnapshot(url) : await fetchSnapshot(url);
+  let snap = /\/(feed|rss)(\/|\.xml)?$|\.xml$|atom|rss\.ashx/i.test(url) ? await feedSnapshot(url) : await fetchSnapshot(url);
+  // Contract announcement feeds list one post per day; the contracts are inside each post, so read the latest posts in full.
+  if (snap && page.kind === 'news' && /defense\.gov/.test(url)) snap = (await expandPosts(snap, 3)) || snap;
   if (!snap || snap.text.length < 200) snap = (await feedSnapshot(url.replace(/\/?$/, '/feed/'))) || null;
   if ((!snap || snap.text.length < 200) && page.kind === 'news') {
     // A news site that turns away automated readers: its headlines from Google News's public feed for that site.
