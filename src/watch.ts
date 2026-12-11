@@ -36,8 +36,8 @@ export const CATALOG: { name: string; url: string; kind: WatchKind; area: string
   { name: 'Social Security Administration forecast', url: 'https://www.ssa.gov/osdbu/contract-forecast-intro.html', kind: 'forecast', area: 'Federal forecast' },
   { name: 'NJ DEP grant and loan programs (demand signals for town and county IT buys)', url: 'https://dep.nj.gov/grantandloanprograms/', kind: 'signal', area: 'NJ grant signals' },
   { name: 'Jersey City — Requests for Proposals', url: 'https://www.jerseycitynj.gov/jobs/requests_for_proposal', kind: 'bids', area: 'NJ local' },
-  { name: 'GovCon Wire — contracting news', url: 'https://www.govconwire.com/feed/', kind: 'news', area: 'News' },
-  { name: 'ExecutiveGov — news feed', url: 'https://www.executivegov.com/news-feed', kind: 'news', area: 'News' },
+  { name: 'Contract awards in your NAICS codes (USASpending.gov, new awards, last 14 days)', url: 'https://www.usaspending.gov/search', kind: 'news', area: 'Award news' },
+  { name: 'Pentagon daily contract announcements (defense.gov)', url: 'https://www.defense.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10', kind: 'news', area: 'Award news' },
 ];
 
 const ymd = () => new Date().toISOString().slice(0, 10);
@@ -152,6 +152,28 @@ export async function gatewayForecast(naics: string[], agency = '', maxPages = 1
   return out;
 }
 
+const money = (n: number) => n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}K`;
+const titleCase = (t: string) => String(t || '').toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase()).replace(/\b(Llc|Inc|Usa|Us|It|Gis)\b/g, w => w.toUpperCase());
+
+/** New federal contract awards under the workspace's NAICS codes, straight from USASpending.gov: who won, how much, from whom. */
+export async function usaspendingAwards(naics: string[], days = 14, minValue = 250000) {
+  if (!naics.length) return [];
+  const end = ymd(), start = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const r = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_award/', {
+    method: 'POST', headers: { ...UAH, 'content-type': 'application/json' }, signal: AbortSignal.timeout(30000),
+    body: JSON.stringify({ filters: { time_period: [{ start_date: start, end_date: end, date_type: 'new_awards_only' }], award_type_codes: ['A', 'B', 'C', 'D'], naics_codes: { require: naics.slice(0, 20) }, award_amounts: [{ lower_bound: minValue }] },
+      fields: ['Award ID', 'Recipient Name', 'Award Amount', 'Awarding Agency', 'Awarding Sub Agency', 'Start Date', 'Description', 'NAICS', 'generated_internal_id'], sort: 'Award Amount', order: 'desc', limit: 60, page: 1 }),
+  });
+  if (!r.ok) throw new Error('USASpending ' + r.status);
+  const j: any = await r.json();
+  return (j.results || []).filter((x: any) => x.generated_internal_id && x['Recipient Name']).map((x: any) => ({
+    url: 'https://www.usaspending.gov/award/' + encodeURIComponent(x.generated_internal_id),
+    title: `${titleCase(x['Recipient Name'])} wins ${money(+x['Award Amount'] || 0)} from ${x['Awarding Sub Agency'] || x['Awarding Agency']}: ${String(x.Description || '').slice(0, 140).toLowerCase().replace(/^./, (c: string) => c.toUpperCase())}`.slice(0, 300),
+    published: /^\d{4}-\d{2}-\d{2}$/.test(x['Start Date'] || '') ? x['Start Date'] : null,
+    matched: ['Contract award', 'NAICS ' + (x.NAICS?.code || ''), String(x['Awarding Agency'] || '')].filter(Boolean),
+  }));
+}
+
 /** RSS or Atom feed into the same shape a page read gives, so news matching works the same way. */
 export async function feedSnapshot(url: string): Promise<Snapshot | null> {
   try {
@@ -179,6 +201,13 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
   const url = canonicalUrl(page.url);
   try { publicUrl(url); } catch { await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: 'Not read: that link points to a private or internal address.' }); return { id: page.id, found: 0, note: 'blocked' }; }
   if (url !== page.url) { await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { url }).catch(() => null); page = { ...page, url }; }
+  // Award news straight from USASpending.gov: no AI reading, no site to block us.
+  if (page.kind === 'news' && /usaspending\.gov/.test(url)) {
+    const items = await usaspendingAwards(naicsOf(await profileOf(db, ws)));
+    if (items.length) await db.upsert('news_items', items.map((i: any) => ({ workspace_id: ws, ...i, source_name: 'USASpending.gov awards' })), 'workspace_id,url');
+    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: items.length, last_note: items.length ? null : 'No new awards over $250K under your NAICS codes in the last 14 days.' });
+    return { id: page.id, found: items.length, via: 'feed' };
+  }
   // Official data feeds first (no AI reading needed for the listing itself).
   const feed = await structured(page, await profileOf(db, ws));
   if (feed) {
@@ -199,7 +228,7 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
     try { snap = await Promise.race([snapshot(env, url), new Promise<null>(r => setTimeout(() => r(null), 60000))]); } catch { snap = null; }
   }
   if (!snap || snap.text.length < 200) {
-    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: page.kind === 'news' ? 'This site turns away automated readers. Subscribe to its free email newsletter with your workspace bid inbox address; CloudGovSI reads each issue and keeps the headlines about what you track.' : 'The site refused automated reads (plain, feed and browser). Open it yourself, or ask it for email alerts to your bid inbox.' });
+    await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: page.kind === 'news' ? 'This site turns away automated readers. Use the official award feeds instead (USASpending.gov awards and Pentagon contract announcements in the catalog), or send its newsletter to your bid inbox.' : 'The site refused automated reads (plain, feed and browser). Open it yourself, or ask it for email alerts to your bid inbox.' });
     return { id: page.id, found: 0, note: 'unreadable' };
   }
   if (page.kind === 'signal') {
