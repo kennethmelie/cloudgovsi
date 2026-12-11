@@ -11,157 +11,16 @@
 <meta property="og:url" content="https://cloudgovsi.com/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://cloudgovsi.com/icon-512.png">
+<meta property="og:site_name" content="CloudGovSI">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="CloudGovSI, your bid radar">
+<meta name="twitter:description" content="Find, qualify and win government contracts as the prime contractor.">
+<meta name="theme-color" content="#1F5EFF">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-/* VOICE work: a capture tool shown to small government contractors
-   IDEA JobRader's page structure in a dark, neon publishing-tool palette: plum night ground, hot pink to violet gradients
-   PICTURE the pWin dial beside an example pursuit board
-   COLOUR ground #0d0510 with a plum glow, ink #f7f1fa, lavender mute, pink #ff2e93 to violet #a93cff accents, green ticks #2fd27a
-   TYPE Inter Tight 700 display + Inter text + JetBrains Mono labels
-   LAYOUT centred hero then a full-width rounded panel; two-column sections; phone stacks */
-:root{color-scheme:dark;--bg:#0d0510;--card:#170b1c;--card2:#1e1024;--ink:#f7f1fa;--mute:#bba9c8;--line:#35203d;--pink:#ff2e93;--violet:#a93cff;--grad:linear-gradient(90deg,#ff2e93,#c03cf0 55%,#a93cff);--green:#2fd27a;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
-*{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth;scroll-padding-top:100px;background:var(--bg)}
-body{margin:0;background:radial-gradient(1100px 760px at 8% -4%,#4a1240 0%,#2a0b28 34%,transparent 70%),radial-gradient(900px 600px at 100% 30%,#1f0b33 0%,transparent 65%),var(--bg);background-repeat:no-repeat;color:var(--ink);font:17px/1.6 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
-a{color:inherit}
-.wrap{max-width:1240px;margin:0 auto;padding-left:max(3.5vw,16px,env(safe-area-inset-left,0px));padding-right:max(3.5vw,16px,env(safe-area-inset-right,0px))}
-.brand{height:var(--bh,30px);width:auto;display:block}.brand:not(.dk){display:none}
-
-.news{background:var(--grad);color:#fff;font-size:15px;text-align:center;padding:9px 48px;position:relative;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 9px)}
-.news a{font-weight:700;text-underline-offset:3px}
-.news button{position:absolute;right:12px;bottom:4px;background:none;border:0;color:#fff;font-size:22px;line-height:1;width:36px;height:36px;cursor:pointer}
-
-header.nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:20;margin:12px auto 0}
-.navcard{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px;background:#140818e6;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px;padding:12px 14px 12px 20px}
-.navcard nav{display:flex;justify-content:center;gap:28px;font-size:16px}
-.navcard nav a{text-decoration:none;color:var(--mute)}
-.navcard nav a:hover{color:var(--ink)}
-.acts{display:flex;gap:10px}
-.btn{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border-radius:12px;font:600 16px Inter,system-ui,sans-serif;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--card2);white-space:nowrap;cursor:pointer}
-.btn:hover{border-color:#5a3a66}
-.btn.pri{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 10px 34px -8px #ff2e93aa}
-.btn.lg{min-height:56px;font-size:18px;padding:0 26px;border-radius:14px}
-.btn .ar{font-size:15px}
-.btn.inv{background:#fff;color:#2a0b28;border-color:#fff}
-
-.eyebrow{display:inline-flex;align-items:center;gap:8px;color:#ff6fb5;font:500 14px var(--mono);margin:0 0 14px}
-.eyebrow::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--grad)}
-h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;letter-spacing:-.035em;margin:0}
-h1{font-size:clamp(44px,7vw,82px);line-height:1.02}
-h1 span,.gt{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-h1 span{display:block}
-h2{font-size:clamp(34px,4.4vw,52px);line-height:1.06}
-.lede{font-size:clamp(18px,1.6vw,21px);color:var(--mute);max-width:820px;margin:26px auto 32px}
-.hero{text-align:center;padding-top:72px;padding-bottom:46px}
-.hero .cta{display:flex;justify-content:center;flex-wrap:wrap;gap:14px}
-.hero small{display:block;margin-top:20px;color:var(--mute);font:14px var(--mono)}
-.hero small::before{content:"✓";display:inline-grid;place-items:center;vertical-align:middle;margin-right:10px;width:24px;height:24px;border-radius:50%;background:#2fd27a26;color:var(--green);font-size:13px}
-.hero small a{text-underline-offset:4px}
-
-.panel{background:linear-gradient(135deg,#2b0b29,#170a20 60%,#120818);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,4vw,56px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,56px);align-items:center;box-shadow:0 30px 80px -30px #ff2e9340}
-.dial svg{width:100%;max-width:460px;display:block;margin:0 auto}
-.dial p{text-align:center;color:var(--mute);font-size:15px;margin:6px 0 0}
-.queue{background:#0f0613;border:1px solid var(--line);border-radius:14px;padding:20px}
-.qh{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-.qh b{font-weight:700;font-size:19px}
-.tag{border:1px solid var(--line);border-radius:8px;padding:3px 10px;font:13px var(--mono);color:var(--mute)}
-.opp{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:10px}
-.opp .t{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.opp h4{margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em}
-.match{flex:none;font:600 13px var(--mono);border-radius:999px;padding:4px 10px;white-space:nowrap;background:#2fd27a1f;color:var(--green)}
-.match.low{background:#ff2e9322;color:#ff7ab8}
-.opp .w{color:var(--mute);font-size:15px;margin:2px 0 6px}
-.opp p{margin:0 0 10px;font-size:15px;color:#e3d6ea}
-.opp .b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.opp .b span{font-size:14px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:#120816}
-.opp .b span.go{background:var(--grad);border-color:transparent;color:#fff}
-.opp .b u{margin-left:auto;font-size:14px;color:var(--mute);text-underline-offset:3px}
-
-.srcrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 28px;padding:38px 0 10px;align-items:center}
-.srcrow small{color:var(--mute);font:13px var(--mono);white-space:nowrap}
-.srcrow ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
-.srcrow li{font:14px var(--mono);color:#d9c9e4;border:1px solid var(--line);background:#150a19;border-radius:8px;padding:6px 12px}
-
-section{padding:96px 0 0}
-.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px 64px;align-items:end}
-.split p{color:var(--mute);margin:0 0 22px}
-.band{background:linear-gradient(135deg,#1c0a22,#12071a);border:1px solid var(--line);color:#fff;border-radius:20px;padding:clamp(28px,4.5vw,56px);margin-top:56px}
-.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
-.nums div{border-top:1px solid var(--line);padding-top:18px}
-.nums b{display:block;white-space:nowrap;font:700 clamp(46px,5vw,70px)/1 "Inter Tight",Inter,sans-serif;letter-spacing:-.04em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content}
-.nums span{display:block;margin-top:14px;color:var(--mute);font-size:17px;line-height:1.4}
-.band .note{color:#8f7d9c;font:13px var(--mono);margin:34px 0 0}
-
-.steps{display:grid;gap:18px;margin-top:44px}
-.step{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,3.4vw,40px);display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:28px 56px;align-items:center}
-.step.flip .txt{order:2}
-.step .n{font:600 15px var(--mono);color:#ff6fb5}
-.step h3{font-size:clamp(28px,3vw,38px);line-height:1.12;margin:10px 0 14px}
-.step .txt p{color:var(--mute);margin:0 0 22px}
-.mock{background:#0c040f;border:1px solid var(--line);border-radius:14px;padding:16px;font-size:14px}
-.mock .mh{font-weight:700;font-size:16px;margin-bottom:4px}
-.mock .ms{color:var(--mute);font:12px var(--mono);margin-bottom:12px}
-.mrow{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
-.mrow small{color:var(--mute);font:12px var(--mono);grid-column:1}
-.chip{font:600 12px var(--mono);border-radius:6px;padding:3px 8px;white-space:nowrap}
-.c-met{background:#2fd27a1f;color:var(--green)}
-.c-gap{background:#ff2e9322;color:#ff7ab8}
-.c-ask{background:#ffb02e1f;color:#ffc56b}
-.tabsm{display:flex;gap:14px;border-bottom:1px solid var(--line);margin-bottom:10px;overflow-x:auto;font:12px var(--mono)}
-.tabsm span{padding:6px 0;white-space:nowrap;color:var(--mute)}
-.tabsm span.on{color:#ff6fb5;border-bottom:2px solid var(--pink);font-weight:600}
-.fld{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;color:#e3d6ea}
-.fld b{font-size:13px;display:block;margin-bottom:4px;color:var(--ink)}
-.fld.ask{border-color:#8a5a20}
-.fld i{font-style:normal;color:#ffc56b;font-size:13px;display:block}
-.mbtn{display:inline-block;margin-top:10px;background:var(--grad);color:#fff;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600}
-
-.who .tabs{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:5px;margin:36px 0 14px}
-.who .tabs button{font:600 16px Inter,system-ui,sans-serif;background:transparent;border:0;border-radius:9px;padding:10px 16px;color:var(--mute);cursor:pointer;min-height:44px}
-.who .tabs button[aria-selected=true]{background:var(--grad);color:#fff}
-.whocard{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,3.4vw,40px)}
-.whocard h3{font-size:clamp(28px,3vw,36px);line-height:1.15;max-width:640px}
-.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:30px}
-.cols3 p{border-top:1px solid var(--line);padding-top:18px;margin:0;color:var(--mute)}
-
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:44px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px 28px}
-.card h3{font-size:20px;letter-spacing:-.02em;margin:0 0 8px;display:flex;gap:10px;align-items:center}
-.card h3::before{content:"✓";flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#2fd27a26;color:var(--green);font:600 13px Inter,sans-serif}
-.card p{margin:0;color:var(--mute)}
-
-.facts{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,3.4vw,40px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 56px;margin-top:44px}
-.facts p{color:var(--mute);margin:0}
-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 24px;margin:0;font-size:16px}
-dt{color:var(--mute);font:14px var(--mono);padding-top:2px}dd{margin:0;font-weight:500;overflow-wrap:anywhere}
-
-.faq{display:grid;grid-template-columns:minmax(0,.55fr) minmax(0,1fr);gap:28px 56px;align-items:start}
-.qs{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 28px}
-details{border-bottom:1px solid var(--line)}details:last-child{border-bottom:0}
-summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:16px;padding:22px 0;font-size:19px;font-weight:500}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";font-size:24px;line-height:1;color:#ff6fb5}
-details[open] summary::after{content:"−"}
-details p{margin:0 0 22px;color:var(--mute)}
-
-.close{margin:96px auto 0}
-.closeband{background:linear-gradient(120deg,#ff2e93,#c03cf0 55%,#7b2cff);color:#fff;border-radius:20px;padding:clamp(28px,5vw,64px) clamp(24px,5vw,56px);display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;box-shadow:0 30px 80px -30px #ff2e93aa}
-.closeband h2{font-size:clamp(34px,4.4vw,52px);max-width:560px}
-footer{background:#08030a;border-top:1px solid var(--line);margin-top:96px;padding:56px 0 calc(28px + env(safe-area-inset-bottom,0px))}
-.fgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.25fr);gap:32px}
-.fgrid p{color:var(--mute);font-size:16px;max-width:320px}
-.fgrid b{display:block;font:600 13px var(--mono);color:#ff6fb5;margin-bottom:14px;text-transform:uppercase;letter-spacing:.06em}
-.fgrid a{display:block;text-decoration:none;color:var(--mute);margin:0 0 10px;font-size:16px;overflow-wrap:anywhere}
-.fgrid a:hover{color:var(--ink)}
-.legal{border-top:1px solid var(--line);margin-top:36px;padding-top:22px;color:#8f7d9c;font:13px var(--mono)}
-
-@media(max-width:960px){.navcard nav{display:none}.navcard{grid-template-columns:auto 1fr}.acts{justify-content:flex-end}.panel,.split,.step,.faq,.facts{grid-template-columns:1fr}.step.flip .txt{order:0}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){body{font-size:16px}.acts .btn:not(.pri){display:none}.btn .ln{display:none}.hero{padding-top:44px;padding-bottom:30px}.srcrow{grid-template-columns:1fr}.cols3,.cards{grid-template-columns:1fr}.nums{gap:22px}.news{font-size:14px;text-align:left;padding-left:16px}.dial svg{max-width:320px}section{padding-top:72px}.fgrid{grid-template-columns:1fr}.hero small{font-size:13px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-</style>
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
 
@@ -169,8 +28,8 @@ footer{background:#08030a;border-top:1px solid var(--line);margin-top:96px;paddi
 
 <header class="nav wrap"><div class="navcard">
   <a href="/" aria-label="CloudGovSI home"><img class="brand" src="/logo.png" alt="CloudGovSI" width="670" height="127"><img class="brand dk" src="/logo-dark.png" alt="CloudGovSI" width="670" height="127"></a>
-  <nav aria-label="Main"><a href="#how">How it works</a><a href="#sources">Sources</a><a href="#who">Who it's for</a><a href="/pricing/">Pricing</a><a href="#security">Security</a><a href="#faq">Questions</a></nav>
-  <div class="acts"><a class="btn" href="/app/">Sign in</a><a class="btn pri" href="/app/">Start <span class="ln">free trial</span> <span class="ar">↗</span></a></div>
+  <nav aria-label="Main" id="mainNav"><a href="#how">How it works</a><a href="#sources">Sources</a><a href="#who">Who it's for</a><a href="/pricing/">Pricing</a><a href="#security">Security</a><a href="#faq">Questions</a><a class="m-only" href="/app/">Sign in</a></nav>
+  <div class="acts"><a class="btn" href="/app/">Sign in</a><a class="btn pri" href="/app/">Start <span class="ln">free trial</span> <span class="ar">↗</span></a><button type="button" class="menu-btn" aria-controls="mainNav" aria-expanded="false" aria-label="Menu">☰</button></div>
 </div></header>
 
 <main>
@@ -186,13 +45,13 @@ footer{background:#08030a;border-top:1px solid var(--line);margin-top:96px;paddi
   <div class="panel">
     <div class="dial" role="img" aria-label="pWin dial: bar set at 85 percent, on a range from 70 to 100 percent">
       <svg viewBox="0 0 460 290" aria-hidden="true">
-        <defs><linearGradient id="arc" x1="0" x2="1"><stop offset="0" stop-color="#ff2e93"/><stop offset=".55" stop-color="#c03cf0"/><stop offset="1" stop-color="#a93cff"/></linearGradient></defs>
-        <path d="M50 250 A180 180 0 0 1 410 250" fill="none" stroke="url(#arc)" stroke-width="34" stroke-linecap="round" opacity=".9"/>
-        <g stroke="#ffffff66" stroke-width="2"><line x1="50" y1="250" x2="20" y2="250"/><line x1="230" y1="70" x2="230" y2="40"/><line x1="410" y1="250" x2="440" y2="250"/><line x1="102.7" y1="122.7" x2="81.5" y2="101.5"/><line x1="357.3" y1="122.7" x2="378.5" y2="101.5"/></g>
-        <g fill="#bba9c8" font-family="Inter,sans-serif" font-size="15"><text x="40" y="282" text-anchor="middle">70%</text><text x="230" y="28" text-anchor="middle">85%</text><text x="420" y="282" text-anchor="middle">100%</text></g>
+        <defs><linearGradient id="arc" x1="0" x2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".35"/><stop offset=".55" stop-color="#C9D6FF"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>
+        <path d="M50 250 A180 180 0 0 1 410 250" fill="none" stroke="url(#arc)" stroke-width="34" stroke-linecap="round"/>
+        <g stroke="#ffffff80" stroke-width="2"><line x1="50" y1="250" x2="20" y2="250"/><line x1="230" y1="70" x2="230" y2="40"/><line x1="410" y1="250" x2="440" y2="250"/><line x1="102.7" y1="122.7" x2="81.5" y2="101.5"/><line x1="357.3" y1="122.7" x2="378.5" y2="101.5"/></g>
+        <g fill="#DCE6FF" font-family="Inter,sans-serif" font-size="15"><text x="40" y="282" text-anchor="middle">70%</text><text x="230" y="28" text-anchor="middle">85%</text><text x="420" y="282" text-anchor="middle">100%</text></g>
         <path d="M230 92 l-13 -22 h26 z" fill="#fff"/>
         <text x="230" y="200" text-anchor="middle" fill="#fff" font-family="Inter Tight,Inter,sans-serif" font-weight="700" font-size="72" letter-spacing="-3">85%</text>
-        <text x="230" y="236" text-anchor="middle" fill="#bba9c8" font-family="Inter,sans-serif" font-size="16">minimum pWin, prime only</text>
+        <text x="230" y="236" text-anchor="middle" fill="#DCE6FF" font-family="Inter,sans-serif" font-size="16">minimum pWin, prime only</text>
       </svg>
       <p>Your bar. Only bids you can win as prime rise above it.</p>
     </div>
@@ -218,7 +77,7 @@ footer{background:#08030a;border-top:1px solid var(--line);margin-top:96px;paddi
   <div class="band">
     <p class="eyebrow">CloudGovSI in numbers</p>
     <div class="nums">
-      <div><b>0</b><span>bids submitted, signed or certified without you</span></div>
+      <div><b>100%</b><span>of submissions made by you, never signed or certified for you</span></div>
       <div><b>6</b><span>public bid and award sources read without portal logins</span></div>
       <div><b>9</b><span>weighted criteria in every go / no-go review</span></div>
       <div><b>70–100</b><span>pWin bar you set, as the prime with no subcontractors</span></div>
@@ -327,6 +186,11 @@ footer{background:#08030a;border-top:1px solid var(--line);margin-top:96px;paddi
 const news=document.getElementById('news');
 try{if(localStorage.getItem('cgsNewsX')==='1')news.hidden=true}catch(e){}
 document.getElementById('newsX').addEventListener('click',()=>{news.hidden=true;try{localStorage.setItem('cgsNewsX','1')}catch(e){}});
+const card=document.querySelector('.navcard'),mb=card.querySelector('.menu-btn');
+const setMenu=o=>{card.classList.toggle('open',o);mb.setAttribute('aria-expanded',o?'true':'false');mb.textContent=o?'✕':'☰'};
+mb.addEventListener('click',()=>setMenu(!card.classList.contains('open')));
+card.querySelectorAll('nav a').forEach(a=>a.addEventListener('click',()=>setMenu(false)));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
 const W={
  prime:['Bid only where you can win on your own',['Set your bar from 70 to 100% and see only bids your own team can deliver as prime.','Anything that needs subcontractors, bonding or licensed trades is flagged and capped.','A morning digest of new matches and every deadline, by email, Slack or Teams.']],
  capture:['A pipeline you can run from one board',['Kanban stages from new match to won, with owners, values and outcomes.','Go / no-go reviews, capture plans and milestones counted back from the due date.','Recompetes from USAspending and amendment watch on every tracked bid.']],

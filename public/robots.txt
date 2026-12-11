@@ -39,3 +39,5 @@ Allow: /
 Disallow: /app/
 Disallow: /api/
 Disallow: /mcp
+
+Sitemap: https://cloudgovsi.com/sitemap.xml
