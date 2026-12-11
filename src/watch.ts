@@ -66,14 +66,23 @@ export async function removeWatch(db: Db, ws: string, id: string) {
 }
 
 function newsPrompt(snap: Snapshot, track: string[]) {
-  return `Below is text and links from a government-contracting news page. List the news items (headlines) that actually appear, newest first.
-Mark "matched" with the names from TRACKED that the headline is about (agency, company or program); empty if none. Never invent an item; copy each url exactly from LINKS.
+  return `Below is text and links from a government-contracting news page or contract announcement. List ONLY the items that are about a name in TRACKED (agency, company or program) or that award or announce software, IT, cloud, cybersecurity, data, GIS, AI or education technology work; skip everything else. At most 30 items, newest first; keep each title under 160 characters (for a contract: who won, how much, from whom, for what).
+Mark "matched" with the TRACKED names the item is about, or ["Your line of work"] for an IT/software item with no tracked name. Never invent an item; copy each url exactly from LINKS (several items may share one url).
 TRACKED: ${JSON.stringify(track.slice(0, 80))}
 Return JSON: [{"title":"","url":"","published":"YYYY-MM-DD or empty","matched":[""]}]
 TEXT:
 ${snap.text.slice(0, 40000)}
 LINKS:
 ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`;
+}
+
+/** Several contracts announced on one page share its link: give each its own anchor so none overwrites another. */
+export function uniqueUrls<T extends { url: string; title: string }>(items: T[]): T[] {
+  const seen = new Map<string, number>();
+  return items.map(i => {
+    const n = (seen.get(i.url) || 0) + 1; seen.set(i.url, n);
+    return n === 1 ? i : { ...i, url: i.url.split('#')[0] + '#' + String(i.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) };
+  });
 }
 
 function listPrompt(snap: Snapshot, kind: WatchKind, name: string) {
@@ -246,8 +255,13 @@ ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`, 5000);
     return { id: page.id, found: keep.length };
   }
   if (page.kind === 'news') {
-    const items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, newsPrompt(snap, await trackedNames(db, ws)), 6000);
-    const keep = (Array.isArray(items) ? items : []).filter(i => i && i.title && /^https:\/\//.test(i.url || '') && snap.links.some(l => l.h === i.url) && (i.matched || []).length);
+    let items: any[] = [];
+    try { items = await claudeJSON<any[]>(env, env.CLAUDE_MODEL_FAST, newsPrompt(snap, await trackedNames(db, ws)), 8000); }
+    catch (e: any) {
+      await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: 0, last_note: 'Read the page, but sorting its headlines failed: ' + String(e?.message || e).slice(0, 120) + ' It will try again on the next morning run.' });
+      return { id: page.id, found: 0, note: 'ai_failed' };
+    }
+    const keep = uniqueUrls((Array.isArray(items) ? items : []).filter(i => i && i.title && /^https:\/\//.test(i.url || '') && snap.links.some(l => l.h === i.url) && (i.matched || []).length));
     if (keep.length) await db.upsert('news_items', keep.slice(0, 40).map(i => ({ workspace_id: ws, url: i.url, title: String(i.title).slice(0, 300), published: /^\d{4}-\d{2}-\d{2}$/.test(i.published || '') ? i.published : null, matched: (i.matched || []).map(String).slice(0, 6), source_name: page.name })), 'workspace_id,url');
     await db.update('watch_pages', `workspace_id=eq.${ws}&id=eq.${page.id}`, { last_read: new Date().toISOString(), last_count: keep.length, last_note: null });
     return { id: page.id, found: keep.length };
