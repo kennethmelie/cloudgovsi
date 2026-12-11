@@ -1,5 +1,6 @@
 [hidden]{display:none!important}
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#181b34);--panel:light-dark(#f6f7fb,#22264a);--line:light-dark(#d0d4e4,#3a3f66);--ink:light-dark(#323338,#e6e9ef);--mute:light-dark(#676879,#a6a9c3);--blue:#0073ea;--green:#00c875;--orange:#fdab3d;--red:#df2f4a;--purple:#a25ddc;--grey:#c4c4c4;--sky:#579bfc;--rail:light-dark(#ffffff,#1d2142)}
+/* Palette matches ctoscore.com: navy ink #0B1B3F, blue accent #1F5EFF, grey ground #F3F4F6, white surfaces */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0B1430);--panel:light-dark(#F3F4F6,#13224A);--line:light-dark(#E1E4EA,#26365E);--ink:light-dark(#0B1B3F,#E8EEFF);--mute:light-dark(#4B5563,#A9B4CC);--blue:light-dark(#1F5EFF,#5C8BFF);--green:#2E9E5B;--orange:#F59E0B;--red:#D92D20;--purple:#6E56CF;--grey:#C9CFD8;--sky:#4F8BFF;--rail:light-dark(#F7F8FA,#0E1A3A)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -7,6 +8,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Figtree,system
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:6px;padding:8px 14px;background:var(--panel);min-height:36px}
 button:hover{filter:brightness(.96)}
+button.pri:hover{filter:none;background:light-dark(#1747D1,#4A7BFF)}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 button.pri{background:var(--blue);color:#fff;font-weight:600}
 button.ghost{background:transparent;border:1px solid var(--line)}
@@ -104,8 +106,9 @@ td.cell .pill{width:100%;border-radius:0}
 .menu .pill{border:0;cursor:pointer}
 @media(max-width:820px){.app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px 12px;gap:2px}.logo{padding:4px 10px 4px 0;--bh:28px}.logo small,.who,.nav .ct{display:none}.nav{width:auto;white-space:nowrap}.top{grid-template-columns:1fr;position:static}.hero{grid-template-columns:1fr}.big{text-align:left}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding:10px 0}.stack td{display:flex;justify-content:space-between;gap:12px;height:auto;padding:4px 8px;border:0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px}tr.row td:first-child{border-left:0}.stack tr.row{border-left:6px solid var(--gc,var(--grey));border-bottom:1px solid var(--line)}.pill{min-width:0}.req{grid-template-columns:1fr}.led{grid-template-columns:1fr}}
-.gate{min-height:100%;display:grid;place-items:center;align-content:center;gap:14px;padding:24px}
-.gate form{width:min(420px,100%);display:grid;gap:12px;border:1px solid var(--line);border-radius:12px;padding:28px}
+.gate{min-height:100%;display:grid;place-items:center;align-content:center;gap:14px;padding:24px;background:var(--panel)}
+.gate form{width:min(420px,100%);display:grid;gap:12px;border:1px solid var(--line);border-radius:12px;padding:28px;background:var(--bg);box-shadow:0 1px 2px rgba(11,27,63,.06),0 8px 24px rgba(11,27,63,.08)}
+.gate button.pri{border-radius:4px;min-height:44px}
 .gate h1{margin:0;font-size:34px;letter-spacing:-.02em}
 .copy{font-size:12px;padding:4px 10px;min-height:28px}
 .muted{color:var(--mute);font-size:14px}
@@ -220,7 +223,7 @@ td small{display:block;color:var(--mute);font-size:12px}
 .cgset>.bar{grid-column:1/-1}
 .cgdial label{font-weight:700;font-size:13px}
 .cgbig{display:flex;align-items:baseline;gap:8px}
-.cgbig output{font-size:64px;font-weight:800;line-height:1;background:linear-gradient(90deg,#ff2e93,#c03cf0);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.cgbig output{font-size:64px;font-weight:800;line-height:1;color:var(--blue);font-variant-numeric:tabular-nums}
 .cgbig small{color:var(--mute)}
 .cggrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px 14px;align-items:end}
 .cggrid .field{margin:0}

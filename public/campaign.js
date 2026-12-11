@@ -5,7 +5,7 @@ const enc = encodeURIComponent;
 const U = { data: null, open: '', loading: false, err: '', msg: '', poll: null, filter: 'active' };
 const ST = {
   queued: ['Queued', '#c4c4c4'], preparing: ['Preparing', '#579bfc'], packaged: ['Checking', '#579bfc'], needs_input: ['Needs you', '#fdab3d'],
-  blocked: ['Blocked', '#df2f4a'], ready: ['Ready for approval', '#a25ddc'], approved: ['Approved: submit it', '#0073ea'], submitted: ['Submitted', '#00c875'],
+  blocked: ['Blocked', '#df2f4a'], ready: ['Ready for approval', '#a25ddc'], approved: ['Approved: submit it', '#1F5EFF'], submitted: ['Submitted', '#00c875'],
   rejected: ['Rejected', '#676879'], failed: ['Failed: retrying', '#df2f4a'], expired: ['Expired', '#676879'],
 };
 const ORDER = ['approved', 'ready', 'needs_input', 'blocked', 'preparing', 'packaged', 'queued', 'failed', 'submitted', 'rejected', 'expired'];
@@ -54,7 +54,7 @@ function kpis() {
     <div class="cgcard"><h4>Quality</h4><div class="cgrow">${k(q.avgCompliance != null ? q.avgCompliance + '%' : null, 'mandatory met')}${k(q.avgRisk, 'avg risk', 'lower is better')}${k(q.gatePassRate != null ? q.gatePassRate + '%' : null, 'gate pass rate')}${k(secs(q.avgPrepSeconds), 'prep per package')}</div></div>
     <div class="cgcard"><h4>Outcomes</h4><div class="cgrow">${k(o.submitted, 'submitted', `${o.onTime} on time`)}${k(o.expectedAwards, 'awards expected')}${k(o.winRate != null ? o.winRate + '%' : null, 'win rate', `${o.won} won, ${o.lost} lost`)}${k(o.awardValue ? '$' + Math.round(o.awardValue).toLocaleString() : '$0', 'won value')}</div></div>
   </div>
-  <div class="cgcard cgchart"><h4>Last 14 days <small class="muted">grey queued · violet passed gates · green submitted · dashed line daily target</small></h4><div class="scroll"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:380px;max-height:150px" role="img" aria-label="Campaign volume over 14 days">${bars}<line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="#ff2e93" stroke-dasharray="4 3"/></svg></div>
+  <div class="cgcard cgchart"><h4>Last 14 days <small class="muted">grey queued · violet passed gates · green submitted · dashed line daily target</small></h4><div class="scroll"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:380px;max-height:150px" role="img" aria-label="Campaign volume over 14 days">${bars}<line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="#1F5EFF" stroke-dasharray="4 3"/></svg></div>
   <div class="cgfunnel">${[['queued', f.queued], ['prepared', f.prepared], ['needs you', f.needsInput], ['blocked', f.blocked], ['ready', f.ready], ['approved', f.approved], ['submitted', f.submitted], ['rejected', f.rejected], ['expired', f.expired]].map(([l, v]) => `<span><b>${v}</b> ${l}</span>`).join('')}</div></div>`;
 }
 
