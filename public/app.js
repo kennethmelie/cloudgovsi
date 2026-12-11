@@ -11,11 +11,12 @@ let threshold = 85; try { threshold = +localStorage.getItem('cgsi-pwin') || 85; 
 const S = { opps: {}, req: {}, drafts: {}, profile: null, ledger: [], runs: [], sel: null, view: 'board', tab: 'overview' };
 let sb = null, token = '', inbound = '';
 
-async function api(path, method = 'GET', body) {
+async function api(path, method = 'GET', body, again) {
   let wsPick = ''; try { wsPick = localStorage.getItem('cgsi-ws') || ''; } catch (e) {}
   const r = await fetch('/api/' + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, ...(wsPick ? { 'x-workspace': wsPick } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { const why = j.error || 'Your session ended.'; await sb.auth.signOut(); showGate(); $('#gateMsg').textContent = why + ' Ask for a new code.'; }
+  if (r.status === 403 && j.error === 'not_member' && wsPick && !again) { try { localStorage.removeItem('cgsi-ws'); } catch (e) {} return api(path, method, body, true); }
   if (r.status === 409 && j.error === 'no_workspace') { showOnboard(); throw new Error('Set up your company workspace first.'); }
   if (!r.ok) throw new Error(j.error || 'Request failed');
   return j;

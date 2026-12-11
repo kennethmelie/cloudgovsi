@@ -94,7 +94,9 @@ export async function myWorkspaces(env: Env, userId: string) {
 export async function pickWorkspace(env: Env, userId: string, wanted: string | null) {
   const mine = await myWorkspaces(env, userId);
   if (!mine.length) throw new HttpError(409, 'no_workspace');
-  return (wanted && mine.find(m => m.id === wanted)) || mine.find(m => m.kind === 'internal') || mine[0];
+  // A named workspace must be one of yours: never fall back silently, or a request meant for one tenant lands in another.
+  if (wanted) { const hit = mine.find(m => m.id === wanted); if (!hit) throw new HttpError(403, 'not_member'); return hit; }
+  return mine.find(m => m.kind === 'internal') || mine[0];
 }
 
 export async function createWorkspace(env: Env, userId: string, email: string, b: any) {
