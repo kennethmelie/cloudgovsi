@@ -29,7 +29,8 @@ async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens:
       model,
       max_tokens: maxTokens,
       messages: [{ role: 'user', content: [
-        ...docs.map(d => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data }, title: d.name.slice(0, 200) })),
+        // The last PDF is a cache breakpoint: the same solicitation is read again for requirements, the win plan and any retry, and a cache hit costs a fraction of a fresh read.
+        ...docs.map((d, i) => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data }, title: d.name.slice(0, 200), ...(i === docs.length - 1 ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) })),
         { type: 'text', text: prompt + '\n\nReply with the JSON only, no prose and no code fence.' },
       ] }],
     }),
