@@ -27,7 +27,12 @@ import { Env, HttpError, Opportunity, publicUrl, SCANNED, Source, SOURCES, sourc
 const STAGES = ['new', 'qualify', 'write', 'ready', 'submitted', 'nobid', 'won', 'lost'];
 const file = (bytes: Uint8Array | string, name: string, type: string) => new Response(bytes, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name.replace(/[^\w .-]/g, '_')}"`, 'cache-control': 'no-store' } });
 const safeName = (s: string) => String(s || 'response').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'response';
-const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at,value_estimate,owner_email,go_decision,go_score,go_detail,brief,capture_plan,market,contacts,outcome_reason,award_amount,awardee,amended_at,updated_at,stale,sub';
+const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at,value_estimate,owner_email,go_decision,go_score,go_detail,brief,capture_plan,market,contacts,outcome_reason,award_amount,awardee,amended_at,updated_at,stale,sub,debrief,price';
+const cleanJson = (v: any, keys: string[], max: number) => {
+  const o: any = {}; for (const k of keys) if (v[k] !== undefined) o[k] = v[k];
+  const s = JSON.stringify(o); if (s.length > max) throw new HttpError(413, 'That is too much to save at once.');
+  return JSON.parse(s);
+};
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
@@ -156,6 +161,9 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       if (typeof body.outcome_reason === 'string') patch.outcome_reason = body.outcome_reason.slice(0, 1000) || null;
       if (typeof body.awardee === 'string') patch.awardee = body.awardee.slice(0, 200) || null;
       if (body.award_amount !== undefined) patch.award_amount = Number(body.award_amount) || null;
+      // Debriefing dates and lessons, and the price volume: plain JSON the app builds, size-capped and stripped to known keys.
+      if (body.debrief && typeof body.debrief === 'object') patch.debrief = cleanJson(body.debrief, ['kind', 'dod', 'setAside', 'orderOver75', 'notice', 'noticeDate', 'requested', 'offered', 'held', 'answered', 'lessons'], 20000);
+      if (body.price && typeof body.price === 'object') patch.price = cleanJson(body.price, ['years', 'esc', 'fringe', 'overhead', 'ga', 'fee', 'odc', 'ptw', 'lines', 'total', 'wrap', 'at'], 60000);
       if (body.due !== undefined) patch.due = /^\d{4}-\d{2}-\d{2}$/.test(body.due) ? body.due : null;
       await db.update('opportunities', `${f}&id=eq.${enc(id)}`, patch);
       const what = patch.stage ? `${id} → ${patch.stage}${patch.confirmation ? ' conf ' + patch.confirmation : ''}` : `${id} updated (${Object.keys(patch).filter(k => k !== 'stale').join(', ')})`;

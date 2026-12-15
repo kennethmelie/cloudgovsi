@@ -72,6 +72,15 @@ export async function trackRecompete(env: Env, db: Db, ws: string, a: any) {
 
 /* ---------- go / no-go ---------- */
 
+/** What we wrote down after earlier losses, same agency first, for the next go / no-go. */
+async function lessonsOf(db: Db, ws: string, agency: string) {
+  const rows = await db.select('opportunities', `select=title,agency,outcome_reason,award_amount,awardee,debrief&workspace_id=eq.${ws}&stage=eq.lost&debrief=not.is.null&order=updated_at.desc&limit=25`);
+  const top = String(agency || '').split('.')[0].trim().toLowerCase();
+  return rows.filter((r: any) => r.debrief?.lessons && Object.values(r.debrief.lessons).some(Boolean))
+    .sort((a: any, b: any) => Number(String(b.agency || '').toLowerCase().startsWith(top)) - Number(String(a.agency || '').toLowerCase().startsWith(top)))
+    .slice(0, 8).map((r: any) => ({ bid: r.title, agency: r.agency, why: r.outcome_reason, winner: r.awardee, winningPrice: r.award_amount, ...r.debrief.lessons }));
+}
+
 export async function goNoGo(env: Env, db: Db, ws: string, id: string) {
   const o = await oppOf(db, ws, id);
   const req = await reqOf(db, ws, id);
@@ -84,6 +93,7 @@ pWin: ${o.pwin ?? 'not scored'}; needs subcontractors: ${o.requires_subcontracti
 REQUIREMENTS: ${JSON.stringify(req?.tabs || {}).slice(0, 30000)}
 MARKET: ${JSON.stringify((o as any).market || {}).slice(0, 8000)}
 PROFILE: ${JSON.stringify(await profileOf(db, ws))}
+LESSONS FROM OUR PAST LOSSES (weigh the ones with this agency most): ${JSON.stringify(await lessonsOf(db, ws, (o as any).agency)).slice(0, 6000)}
 Return JSON: {"criteria":[{"name":"","weight":0,"score":1,"reason":""}],"recommendation":"go|conditional|nogo","conditions":["what must be true to bid, for conditional"],"summary":"two sentences"}`, 6000);
   const crit = Array.isArray(r.criteria) ? r.criteria : [];
   const wsum = crit.reduce((s: number, c: any) => s + (Number(c.weight) || 0), 0) || 1;
