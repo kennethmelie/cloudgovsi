@@ -17,5 +17,5 @@
 ## Links
 - Website: https://cloudgovsi.com/
 - Pricing: https://cloudgovsi.com/pricing/
-- 90-second video: https://youtu.be/c0jTZBVukbg
+- Walkthrough video (1:46): https://youtu.be/gJAVLH7yGtM
 - Company: https://cloudonesoftware.com
