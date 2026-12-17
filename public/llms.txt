@@ -8,6 +8,7 @@
 - Splits the solicitation into requirements, drafts the response from the company's capability profile and past performance, and marks what only the company can supply.
 - Keeps certificates, registrations and capability statements in one vault and packages the submission.
 - First Win: a step-by-step plan for small businesses new to federal contracting; works with APEX Accelerator counselors.
+- Grants with GrantMe: Grants.gov calls kept apart from contracts, and the company profile saved as a file that GrantMe (https://getgrantme.com) imports, so the company is entered once for contracts and grants.
 - Tracks new federal contract awards in the company's NAICS codes from USASpending.gov.
 - Never submits, signs, certifies or pays on the user's behalf, and never stores procurement portal passwords.
 
