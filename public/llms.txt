@@ -4,6 +4,8 @@
 
 ## What it does
 - Reads SAM.gov, NJSTART and Grants.gov every morning, plus bid alert emails from Public Purchase, IonWave, BidNet Direct, Bonfire, DemandStar and OpenGov, forwarded GSA eBuy and NASA SEWP RFQs, agency forecasts and local bid notices.
+- Find subcontractors: for any bid, ranks subcontractors by NAICS, size, the set-aside status the bid needs (similarly situated firms), active SAM.gov registration with no exclusion, location, past awards in the code and work for the same agency.
+- Sub availability: a bench of subcontractors with availability, capacity, committed effort, exclusivity conflicts and a limitations-on-subcontracting check for each team (FAR 52.219-14).
 - Saves the contracting officer named on every SAM.gov notice to a contacts directory.
 - Shows the incumbent, contract value and the spread of values on every recompete coming up in the company's NAICS codes.
 - Scores each opportunity for win probability as the prime contractor; bids that need subcontractors are capped at 40%.

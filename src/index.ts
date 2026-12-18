@@ -9,6 +9,7 @@ import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWor
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
 import { contacts, laborRates } from './intel';
+import { addToBench, assign, benchState, findSubs, recheckBench, setLosType, unassign, updatePartner } from './subfind';
 import { buildWinPlan } from './winplan';
 import { capabilityStatement, refreshEvents } from './readiness';
 import { reviewAgreement } from './agreements';
@@ -27,7 +28,7 @@ import { Env, HttpError, Opportunity, publicUrl, SCANNED, Source, SOURCES, sourc
 const STAGES = ['new', 'qualify', 'write', 'ready', 'submitted', 'nobid', 'won', 'lost'];
 const file = (bytes: Uint8Array | string, name: string, type: string) => new Response(bytes, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name.replace(/[^\w .-]/g, '_')}"`, 'cache-control': 'no-store' } });
 const safeName = (s: string) => String(s || 'response').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'response';
-const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at,value_estimate,owner_email,go_decision,go_score,go_detail,brief,capture_plan,market,contacts,outcome_reason,award_amount,awardee,amended_at,updated_at,stale,sub,debrief,price';
+const OPP_COLS = 'id,source,title,number,agency,due,url,summary,naics,set_aside,type,stage,pwin,requires_subcontracting,set_aside_ok,reasons,gaps,scored_at,found_at,confirmation,submitted_at,value_estimate,owner_email,go_decision,go_score,go_detail,brief,capture_plan,market,contacts,outcome_reason,award_amount,awardee,amended_at,updated_at,stale,sub,debrief,price,team';
 const cleanJson = (v: any, keys: string[], max: number) => {
   const o: any = {}; for (const k of keys) if (v[k] !== undefined) o[k] = v[k];
   const s = JSON.stringify(o); if (s.length > max) throw new HttpError(413, 'That is too much to save at once.');
@@ -187,6 +188,14 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST primes': return json(await buildPrimes(env, db, ws));
     case 'POST teaming': return json(await teamingDraft(env, db, ws, String(body.kind || ''), String(body.id || '')));
     case 'PATCH teaming': return json(await setTeaming(db, ws, String(body.kind || ''), id, body));
+    case 'POST subfind': return json(await findSubs(env, db, ws, id, body || {}));
+    case 'GET bench': return json(await benchState(db, ws));
+    case 'POST bench': return json(await addToBench(db, ws, body || {}));
+    case 'PATCH bench': return json(await updatePartner(db, ws, id, body || {}));
+    case 'POST benchcheck': return json(await recheckBench(env, db, ws, Array.isArray(body?.ids) ? body.ids.map(String).slice(0, 50) : undefined));
+    case 'POST assign': return json(await assign(db, ws, body || {}));
+    case 'DELETE assign': return json(await unassign(db, ws, id, String(url.searchParams.get('opp') || '')));
+    case 'PATCH team': return json(await setLosType(db, ws, id, String(body?.losType || '')));
     case 'GET firstwin': return json(await firstWinState(db, ws, Math.min(3, Math.max(0.25, Number(url.searchParams.get('capacity')) || 1))));
     case 'POST firstwin': {
       const a = String(body.action || 'all');
