@@ -278,3 +278,12 @@ export async function setLosType(db: Db, ws: string, oppId: string, t: string) {
   await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(oppId)}`, { team: { ...(o.team || {}), losType: t } });
   return { ok: true };
 }
+
+/** Removes a subcontractor from the bench, and from every team it was on. */
+export async function removePartner(db: Db, ws: string, id: string) {
+  const [p] = await db.select('sub_partners', `select=name&workspace_id=eq.${ws}&id=eq.${enc(id)}`);
+  if (!p) throw new HttpError(404, 'Not on the bench.');
+  await db.call(`/sub_partners?workspace_id=eq.${ws}&id=eq.${enc(id)}`, { method: 'DELETE' });
+  await db.audit(ws, 'bench', `removed ${p.name}`);
+  return { ok: true };
+}

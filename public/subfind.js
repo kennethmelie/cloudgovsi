@@ -128,7 +128,7 @@ function viewBench() {
       <td data-l="From"><input class="pFrom" type="date" value="${esc(x.available_from || '')}"></td>
       <td data-l="Labor"><input class="pLabor" value="${esc((x.labor || []).join(', '))}" placeholder="Developer II, PM"></td>
       <td data-l="Conflicts">${conflicts.length ? `<span style="color:var(--red)">${conflicts.map(esc).join('<br>')}</span>` : '<span class="muted">None</span>'}</td>
-      <td><button class="ghost pSave">Save</button> <button class="ghost pConfirm">Confirmed today</button> <button class="ghost pAsk">Ask</button></td></tr>`;
+      <td><button class="ghost pSave">Save</button> <button class="ghost pConfirm">Confirmed today</button> <button class="ghost pAsk">Ask</button> <button class="ghost pDel">Remove</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
   el.innerHTML = h;
 }
@@ -158,6 +158,7 @@ async function click(e) {
   if (t.id === 'sbCheck') { C.busy(t, 'Checking SAM.gov…', () => act(async () => { const r = await C.api('benchcheck', 'POST', {}); U.msg = `Checked ${r.checked} in SAM.gov.${r.excluded.length ? ' Active exclusion: ' + r.excluded.join(', ') + '.' : ''}`; })); return true; }
   const prow = t.closest('tr[data-p]');
   if (prow && (t.classList.contains('pSave') || t.classList.contains('pConfirm'))) { const q = s => prow.querySelector(s); act(() => C.api('bench/' + enc(prow.dataset.p), 'PATCH', { availability: q('.pAvail').value, capacity_fte: q('.pCap').value, available_from: q('.pFrom').value, labor: q('.pLabor').value, confirm: t.classList.contains('pConfirm') }), 'Saved.'); return true; }
+  if (prow && t.classList.contains('pDel')) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Click again to remove'; return true; } act(() => C.api('bench/' + enc(prow.dataset.p), 'DELETE'), 'Removed from the bench and from every team.'); return true; }
   if (prow && t.classList.contains('pAsk')) { const x = U.bench.partners.find(p => p.id === prow.dataset.p); try { await navigator.clipboard.writeText(askText(x)); t.textContent = 'Copied'; } catch (er) { U.msg = askText(x); render(); } return true; }
   return false;
 }

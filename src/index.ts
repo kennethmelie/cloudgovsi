@@ -9,7 +9,7 @@ import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWor
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
 import { contacts, laborRates } from './intel';
-import { addToBench, assign, benchState, findSubs, recheckBench, setLosType, unassign, updatePartner } from './subfind';
+import { addToBench, assign, benchState, findSubs, recheckBench, removePartner, setLosType, unassign, updatePartner } from './subfind';
 import { buildWinPlan } from './winplan';
 import { capabilityStatement, refreshEvents } from './readiness';
 import { reviewAgreement } from './agreements';
@@ -192,6 +192,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'GET bench': return json(await benchState(db, ws));
     case 'POST bench': return json(await addToBench(db, ws, body || {}));
     case 'PATCH bench': return json(await updatePartner(db, ws, id, body || {}));
+    case 'DELETE bench': return json(await removePartner(db, ws, id));
     case 'POST benchcheck': return json(await recheckBench(env, db, ws, Array.isArray(body?.ids) ? body.ids.map(String).slice(0, 50) : undefined));
     case 'POST assign': return json(await assign(db, ws, body || {}));
     case 'DELETE assign': return json(await unassign(db, ws, id, String(url.searchParams.get('opp') || '')));
