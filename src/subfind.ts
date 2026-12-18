@@ -45,7 +45,7 @@ export function needFor(o: any, req: any, profile: any): SubNeed {
   const text = [o.summary, o.set_aside, req?.overview?.placeOfPerformance, req?.overview?.place].filter(Boolean).join(' ');
   const state = Object.entries(STATES).find(([, n]) => new RegExp('\\b' + n + '\\b', 'i').test(text))?.[0]
     || (String(profile?.address || '').match(/\b([A-Z]{2})\s+\d{5}/) || [])[1] || String(profile?.state || '').slice(0, 2).toUpperCase() || '';
-  const sa = String(o.set_aside || '');
+  const sa = /no set[- ]?aside|^(none|n\/a)$/i.test(String(o.set_aside || '').trim()) ? '' : String(o.set_aside || '');
   const need: string[] = [];
   if (/8\(a\)|8a/i.test(sa)) need.push('8a');
   if (/hubzone/i.test(sa)) need.push('hubzone');
