@@ -65,6 +65,12 @@ export async function trackRecompete(env: Env, db: Db, ws: string, a: any) {
     url: /^https:\/\/www\.usaspending\.gov\//.test(a.url) ? a.url : null,
     summary: `Incumbent ${a.recipient}, ${a.amount ? '$' + Math.round(a.amount).toLocaleString('en-US') : 'value unknown'}, period ends ${a.end}. Watch for the follow-on solicitation.`,
     type: 'Recompete forecast', stage: 'new',
+    // The incumbent and its current contract, so Market intel, pricing and go / no-go start from them.
+    market: {
+      incumbent: String(a.recipient || '').slice(0, 200), incumbentValue: Number(a.amount) || 0, periodEnds: String(a.end || '').slice(0, 10),
+      priceView: a.amount ? `The incumbent's current contract is $${Math.round(a.amount).toLocaleString('en-US')}, ending ${String(a.end).slice(0, 10)}. Run Market intel for comparable awards.` : '',
+      stats: null, competitors: [], awards: [], at: new Date().toISOString(), source: 'USAspending.gov',
+    },
   }, 'workspace_id,id');
   await db.audit(ws, 'recompete', `tracked ${id}`);
   return id;

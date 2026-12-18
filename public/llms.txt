@@ -3,7 +3,9 @@
 > CloudGovSI is a government contract capture platform for small businesses that bid as the prime contractor. It finds federal, state and local opportunities, scores the chance of winning as prime without subcontractors (pWin), breaks each solicitation into its requirements and drafts the response. The user reviews and submits. Made by CloudOneSoftware LLC, Jersey City, New Jersey.
 
 ## What it does
-- Reads SAM.gov, NJSTART and Grants.gov every morning, plus Public Purchase and IonWave notices forwarded by email, agency forecasts and local bid notices.
+- Reads SAM.gov, NJSTART and Grants.gov every morning, plus bid alert emails from Public Purchase, IonWave, BidNet Direct, Bonfire, DemandStar and OpenGov, forwarded GSA eBuy and NASA SEWP RFQs, agency forecasts and local bid notices.
+- Saves the contracting officer named on every SAM.gov notice to a contacts directory.
+- Shows the incumbent, contract value and the spread of values on every recompete coming up in the company's NAICS codes.
 - Scores each opportunity for win probability as the prime contractor; bids that need subcontractors are capped at 40%.
 - Splits the solicitation into requirements, drafts the response from the company's capability profile and past performance, and marks what only the company can supply.
 - Keeps certificates, registrations and capability statements in one vault and packages the submission.

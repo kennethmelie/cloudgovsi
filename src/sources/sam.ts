@@ -30,7 +30,20 @@ function toListing(n: any, code: string): Listing {
     type: n.type || n.baseType || '',
     detail: n.description || '',
     noticeId: n.noticeId,
+    contacts: samContacts(n.pointOfContact),
   } as Listing;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** SAM.gov's pointOfContact list: the contracting officer or specialist named on the notice. */
+export function samContacts(poc: any): NonNullable<Listing['contacts']> {
+  return (Array.isArray(poc) ? poc : []).filter((c: any) => c && (c.fullName || c.email)).slice(0, 4).map((c: any) => ({
+    name: String(c.fullName || '').trim().slice(0, 120),
+    title: String(c.title || '').trim().slice(0, 120),
+    email: EMAIL.test(String(c.email || '').trim()) ? String(c.email).trim().toLowerCase() : '',
+    phone: String(c.phone || '').trim().slice(0, 40),
+    role: c.type === 'primary' ? 'Primary contact' : c.type === 'secondary' ? 'Secondary contact' : 'Point of contact',
+  })).filter(c => c.name || c.email);
 }
 
 export interface SamCache { get(key: string): Promise<Listing[] | null>; put(key: string, l: Listing[]): Promise<void> }

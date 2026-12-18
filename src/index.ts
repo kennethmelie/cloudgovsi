@@ -450,7 +450,7 @@ export default {
   },
 
   /**
-   * Bid-notice emails (Public Purchase, IonWave), delivered by Cloudflare Email Routing to this Worker.
+   * Bid-notice emails (Public Purchase, IonWave, BidNet Direct, Bonfire, DemandStar, OpenGov, GSA eBuy, NASA SEWP), delivered by Cloudflare Email Routing to this Worker.
    * Only those senders or the owner's own addresses are accepted. Nothing is ever sent back.
    */
   async email(message: ForwardableEmailMessage, env: Env, _ctx: ExecutionContext) {
@@ -458,7 +458,7 @@ export default {
     if (!check.ok) { message.setReject(check.reason || 'Not accepted'); return; }
     const { subject, snap, detected } = await emailSnapshot(message.raw);
     const source = check.source || detected;
-    if (!source) { message.setReject('Only Public Purchase, IonWave or BidNet Direct bid notices are accepted'); return; }
+    if (!source) { message.setReject('Only bid notices from Public Purchase, IonWave, BidNet Direct, Bonfire, DemandStar, OpenGov, GSA eBuy or NASA SEWP are accepted'); return; }
     const db = new Db(env, 'service');
     // bids+<token>@ reaches that workspace; plain bids@ is the operator's own.
     const ws = await workspaceForInbound(env, message.to);

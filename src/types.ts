@@ -16,8 +16,8 @@ export interface Env {
   INBOUND_OWNER_ADDRESSES?: string;
 }
 
-export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'Grants.gov' | 'Recompete' | 'Other';
-export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave', 'Grants.gov', 'Recompete', 'Other'];
+export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'BidNet Direct' | 'Bonfire' | 'DemandStar' | 'OpenGov' | 'GSA eBuy' | 'NASA SEWP' | 'Grants.gov' | 'Recompete' | 'Other';
+export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave', 'BidNet Direct', 'Bonfire', 'DemandStar', 'OpenGov', 'GSA eBuy', 'NASA SEWP', 'Grants.gov', 'Recompete', 'Other'];
 
 /** Which source a solicitation link belongs to, from its host. */
 export function sourceForUrl(u: string): Source {
@@ -28,6 +28,12 @@ export function sourceForUrl(u: string): Source {
   if (is('njstart.gov') || is('nj.gov') || is('state.nj.us')) return 'NJSTART';
   if (is('publicpurchase.com')) return 'Public Purchase';
   if (is('ionwave.net')) return 'IonWave';
+  if (is('bidnetdirect.com') || is('bidnet.com')) return 'BidNet Direct';
+  if (is('bonfirehub.com') || is('gobonfire.com')) return 'Bonfire';
+  if (is('demandstar.com')) return 'DemandStar';
+  if (is('opengov.com')) return 'OpenGov';
+  if (is('ebuy.gsa.gov')) return 'GSA eBuy';
+  if (is('sewp.nasa.gov')) return 'NASA SEWP';
   if (is('grants.gov')) return 'Grants.gov';
   if (is('usaspending.gov')) return 'Recompete';
   return 'Other';
@@ -35,7 +41,7 @@ export function sourceForUrl(u: string): Source {
 /** Sources the scanner reads on a schedule. */
 export const SCANNED: Source[] = ['SAM.gov', 'NJSTART', 'Grants.gov'];
 /** Sources that arrive by email rather than by scanning. */
-export const EMAIL_SOURCES: Source[] = ['Public Purchase', 'IonWave'];
+export const EMAIL_SOURCES: Source[] = ['Public Purchase', 'IonWave', 'BidNet Direct', 'Bonfire', 'DemandStar', 'OpenGov', 'GSA eBuy', 'NASA SEWP'];
 
 export interface Listing {
   title: string;
@@ -48,6 +54,8 @@ export interface Listing {
   setAside?: string;
   type?: string;
   detail?: string;
+  /** Points of contact named on the notice (SAM.gov lists them in the API). */
+  contacts?: { name: string; title: string; email: string; phone: string; role: string }[];
 }
 
 export interface Opportunity {
@@ -64,6 +72,7 @@ export interface Opportunity {
   set_aside?: string | null;
   type?: string | null;
   detail?: string | null;
+  contacts?: Listing['contacts'] | null;
   stage?: string;
   pwin?: number | null;
   requires_subcontracting?: boolean | null;

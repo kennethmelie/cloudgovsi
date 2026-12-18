@@ -26,7 +26,20 @@ function toOpp(ws: string, source: Source, l: Listing): Opportunity {
     due: isoDate(l.due), url: l.url && /^https:\/\//.test(l.url) ? l.url : null,
     summary: l.summary || null, naics: l.naics || null, set_aside: l.setAside || null,
     type: l.type || null, detail: l.detail ? l.detail.slice(0, 60000) : null,
-  };
+    // Every row in one save carries the same columns, so contacts is always set (null when the notice names none).
+    contacts: l.contacts && l.contacts.length ? l.contacts : null,
+  } as Opportunity;
+}
+
+/** Contacts from the notice and from the solicitation documents, one entry per person. */
+export function mergeContacts(a: any[] = [], b: any[] = []) {
+  const by = new Map<string, any>();
+  for (const c of [...(a || []), ...(b || [])]) {
+    const k = String(c.email || c.name || '').toLowerCase().trim(); if (!k) continue;
+    const prev = by.get(k);
+    by.set(k, prev ? { ...prev, ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) } : c);
+  }
+  return [...by.values()].slice(0, 10);
 }
 
 export async function fromPage(env: Env, source: Source, snap: Snapshot): Promise<Listing[]> {
@@ -226,7 +239,7 @@ export async function extractRequirements(env: Env, db: Db, ws: string, id: stri
   const contacts = (Array.isArray(r.contacts) ? r.contacts : []).filter((c: any) => c && (c.name || c.email)).slice(0, 8)
     .map((c: any) => ({ name: String(c.name || ''), title: String(c.title || ''), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || '') ? c.email : '', phone: String(c.phone || ''), role: String(c.role || '') }));
   const due = /^\d{4}-\d{2}-\d{2}$/.test(r.overview?.due || '') && !o.due ? { due: r.overview.due } : {};
-  await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { contacts, ...due });
+  await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { contacts: mergeContacts((o as any).contacts, contacts), ...due });
   if (o.stage === 'new') await db.update('opportunities', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, { stage: 'qualify' });
   await db.audit(ws, 'requirements', id);
 }

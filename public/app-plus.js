@@ -147,12 +147,22 @@ function renderCalendar() {
 }
 
 /* ---------------- recompetes ---------------- */
+/** The spread of current contract values in the list: what these awards are worth, before Market intel on one. */
+function band(L) {
+  const v = L.map(a => +a.amount || 0).filter(n => n > 0).sort((a, b) => a - b);
+  if (!v.length) return '';
+  const q = p => v[Math.min(v.length - 1, Math.floor(p * (v.length - 1)))];
+  const inc = new Map(); L.forEach(a => inc.set(a.recipient, (inc.get(a.recipient) || 0) + 1));
+  const top = [...inc.entries()].sort((a, b) => b[1] - a[1])[0];
+  const soon = L.map(a => a.end).filter(Boolean).sort()[0];
+  return `<div class="kpis">${[['Contracts ending', L.length], ['Median value', money(q(0.5))], ['Middle half', money(q(0.25)) + ' – ' + money(q(0.75))], ['Most contracts held', top ? `${top[0]} (${top[1]})` : '—'], ['First to end', soon || '—']].map(([l, x]) => `<div><small>${esc(l)}</small><b>${esc(x)}</b></div>`).join('')}</div>`;
+}
 function renderRecompetes() {
   const L = UI.recompetes;
   let h = `<div class="bar"><button class="pri" id="loadRec">${L ? 'Refresh' : 'Find recompetes'}</button><span class="muted">Contracts in your NAICS codes (${esc(((S.profile || {}).naics || []).join(', '))}) whose period of performance ends 3 to 18 months from now, from USAspending.gov.</span></div>`;
   if (!L) h += '<div class="empty">Click Find recompetes to look for contracts coming up for re-award.</div>';
   else if (!L.length) h += '<div class="empty">No contracts in your NAICS codes end in that window.</div>';
-  else h += `<div class="scroll"><table class="stack"><thead><tr><th>Incumbent</th><th>Agency</th><th class="num">Value</th><th>Ends</th><th>Scope</th><th></th></tr></thead><tbody>${L.map((a, i) => `<tr><td data-l="Incumbent">${safeUrl(a.url) ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.recipient)}</a>` : esc(a.recipient)}</td><td data-l="Agency">${esc(a.subAgency || a.agency)}</td><td data-l="Value" class="num">${money(a.amount)}</td><td data-l="Ends" class="nowrap">${esc(a.end)}</td><td data-l="Scope">${esc(a.description)}</td><td>${Object.values(S.opps).some(o => o.number === a.awardId && o.source === 'Recompete') ? '<span class="muted">Tracked</span>' : `<button class="ghost" data-track="${i}">Track</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+  else h += band(L) + `<div class="scroll"><table class="stack"><thead><tr><th>Incumbent</th><th>Agency</th><th class="num">Value</th><th>Ends</th><th>Scope</th><th></th></tr></thead><tbody>${L.map((a, i) => `<tr><td data-l="Incumbent">${safeUrl(a.url) ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.recipient)}</a>` : esc(a.recipient)}</td><td data-l="Agency">${esc(a.subAgency || a.agency)}</td><td data-l="Value" class="num">${money(a.amount)}</td><td data-l="Ends" class="nowrap">${esc(a.end)}</td><td data-l="Scope">${esc(a.description)}</td><td>${Object.values(S.opps).some(o => o.number === a.awardId && o.source === 'Recompete') ? '<span class="muted">Tracked</span>' : `<button class="ghost" data-track="${i}">Track</button>`}</td></tr>`).join('')}</tbody></table></div>`;
   $('#recompetes').innerHTML = h;
 }
 
