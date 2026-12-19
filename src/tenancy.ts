@@ -61,7 +61,7 @@ export async function secretInfo(env: Env, ws: string) {
 export type TenantEnv = Env & { __ws: string; __calls: { n: number }; __blocked?: string; __kind: string; __plan: string };
 
 export async function tenantEnv(env: Env, ws: string): Promise<TenantEnv> {
-  const [w] = await svc(env).select('workspaces', `select=id,kind,plan,status,trial_ends,usage_month,claude_calls&id=eq.${ws}`);
+  const [w] = await svc(env).select('workspaces', `select=id,kind,plan,status,trial_ends,usage_month,claude_calls,plan_lapsed&id=eq.${ws}`);
   if (!w) throw new HttpError(404, 'Workspace not found.');
   const t: TenantEnv = { ...env, __ws: ws, __calls: { n: 0 }, __kind: w.kind, __plan: w.plan };
   if (w.kind !== 'internal') {
@@ -70,7 +70,7 @@ export async function tenantEnv(env: Env, ws: string): Promise<TenantEnv> {
     const plan = planOf(w.plan);
     const used = w.usage_month === month() ? w.claude_calls : 0;
     if (w.status !== 'active') t.__blocked = 'This workspace is suspended. Contact the CloudGovSI operator.';
-    else if (w.plan === 'trial' && w.trial_ends && w.trial_ends < today()) t.__blocked = 'Your free trial has ended. Choose a plan under Workspace & team → Plan.';
+    else if (w.plan === 'trial' && w.trial_ends && w.trial_ends < today()) t.__blocked = w.plan_lapsed ? 'Your subscription has ended. Choose a plan under Workspace & team → Plan.' : 'Your free trial has ended. Choose a plan under Workspace & team → Plan.';
     else if (used >= plan.claudeCalls) t.__blocked = `This month's AI allowance (${plan.claudeCalls} actions on ${plan.name}) is used up. It resets on the 1st.`;
   }
   return t;
@@ -171,11 +171,11 @@ export async function listMembers(env: Env, ws: string) {
 }
 
 export async function planInfo(env: Env, ws: string) {
-  const [w] = await svc(env).select('workspaces', `select=name,kind,plan,status,trial_ends,usage_month,claude_calls,inbound_token,apex_client,plan_requested&id=eq.${ws}`);
+  const [w] = await svc(env).select('workspaces', `select=name,kind,plan,status,trial_ends,usage_month,claude_calls,inbound_token,apex_client,plan_requested,stripe_customer_id,billing_status,billing_interval,current_period_end,cancel_at_period_end,plan_lapsed&id=eq.${ws}`);
   const plan = planOf(w.plan);
   const used = w.usage_month === month() ? w.claude_calls : 0;
   const inbound = env.INBOUND_ADDRESS ? (w.kind === 'internal' ? env.INBOUND_ADDRESS : env.INBOUND_ADDRESS.replace('@', `+${w.inbound_token}@`)) : '';
-  return { name: w.name, kind: w.kind, plan: w.plan, planName: plan.name, status: w.status, trialEnds: w.trial_ends, used, allowance: w.kind === 'internal' ? null : plan.claudeCalls, seats: plan.seats, campaignMax: plan.campaignMax, price: plan.price, advisers: ADVISER_SEATS, apexClient: !!w.apex_client, requested: w.plan_requested || null, inbound, secrets: await secretInfo(env, ws) };
+  return { name: w.name, kind: w.kind, plan: w.plan, planName: plan.name, status: w.status, trialEnds: w.trial_ends, used, allowance: w.kind === 'internal' ? null : plan.claudeCalls, seats: plan.seats, campaignMax: plan.campaignMax, price: plan.price, advisers: ADVISER_SEATS, apexClient: !!w.apex_client, requested: w.plan_requested || null, inbound, checkout: !!(env as any).STRIPE_SECRET_KEY, billing: w.stripe_customer_id ? { status: w.billing_status, interval: w.billing_interval, renews: w.current_period_end, cancelling: !!w.cancel_at_period_end } : null, lapsed: !!w.plan_lapsed, secrets: await secretInfo(env, ws) };
 }
 
 /** An owner picks a plan; the operator confirms it (billing is invoiced until card checkout is switched on). */

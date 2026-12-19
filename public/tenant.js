@@ -3,6 +3,13 @@
 const C = window.CGS; const { S, $, esc } = C;
 const enc = encodeURIComponent;
 const U = { me: null, plan: null, members: null, tenants: null, msg: '', err: '' };
+// Back from Stripe Checkout: say what happened, then refresh the plan while the webhook lands.
+(() => {
+  const q = new URLSearchParams(location.search), b = q.get('billing'); if (!b) return;
+  U.msg = b === 'done' ? 'Payment received. Your plan updates in a few seconds.' : 'Checkout was cancelled. Nothing was charged.';
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (b === 'done') [3000, 8000, 15000].forEach(ms => setTimeout(() => { U.plan = null; if (typeof S !== 'undefined' && S.view === 'workspace') render(); }, ms));
+})();
 const ROLE = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer (read only)' };
 
 async function refreshMe() {
@@ -44,15 +51,20 @@ const usd = n => '$' + Number(n).toLocaleString();
 function planCard(p, owner) {
   if (p.kind === 'internal' || !p.prices) return '';
   const bill = U.bill || 'annual', apex = U.apex ?? !!p.apexClient;
-  return `<div class="cgcard" id="plans"><h4>Plan ${p.requested ? `<small class="muted">· you asked for ${esc((p.prices.find(x => x.id === p.requested) || {}).name || p.requested)}; the operator will confirm and send an invoice</small>` : ''}</h4>
+  const b = p.billing, subbed = !!(b && ['active', 'trialing', 'past_due'].includes(b.status));
+  const day = s => s ? new Date(s).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+  const bline = !b ? '' : b.status === 'past_due' ? `<div class="banner">Your last card payment didn't go through. Stripe will try again; update the card under Manage billing to keep your plan.</div>`
+    : subbed ? `<p>Paid by card, billed ${b.interval === 'monthly' ? 'monthly' : 'yearly'}. ${b.cancelling ? `Cancels on ${day(b.renews)}.` : `Renews on ${day(b.renews)}.`}</p>`
+    : p.lapsed ? `<div class="banner">Your subscription has ended. Subscribe again below to keep using CloudGovSI.</div>` : '';
+  return `<div class="cgcard" id="plans"><h4>Plan ${p.requested && !p.checkout ? `<small class="muted">· you asked for ${esc((p.prices.find(x => x.id === p.requested) || {}).name || p.requested)}; the operator will confirm and send an invoice</small>` : ''}${owner && b ? ' <button class="ghost" data-portal="1" style="float:right">Manage billing</button>' : ''}</h4>${bline}
   <div class="bar"><select id="pBill" style="width:auto">${Object.entries(BILL).map(([k, v]) => `<option value="${k}" ${bill === k ? 'selected' : ''}>${v}</option>`).join('')}</select><label class="chk"><input type="checkbox" id="pApex" ${apex ? 'checked' : ''}> I'm an APEX Accelerator client (25% off yearly plans)</label></div>
   <div class="cgplans">${p.prices.map(x => { const yr = apex ? x.apexAnnual : x.annual; const cur = p.plan === x.id;
     return `<div class="cgplan${cur ? ' on' : ''}${x.id === 'starter' ? ' pop' : ''}"><h5>${esc(x.name)}${x.id === 'starter' ? ' <span class="pill" style="background:#00c875;min-width:0">Most picked</span>' : ''}</h5>
     <div class="cgprice">${bill === 'annual' ? `${usd(yr)}<small>/year</small>${apex ? ` <s class="muted">${usd(x.annual)}</s>` : ''}` : `${usd(x.monthly)}<small>/month</small>`}</div>
     <div class="muted">${x.seats} seat${x.seats === 1 ? '' : 's'} + ${x.advisers} free adviser seats · ${x.aiActions.toLocaleString()} AI actions a month · up to ${x.campaignMax} governed submission${x.campaignMax === 1 ? '' : 's'} a day</div>
     <ul class="fwul">${x.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
-    ${cur ? '<b>Your plan</b>' : owner ? `<button class="${x.id === 'starter' ? 'pri' : 'ghost'}" data-pick="${x.id}">${p.requested === x.id ? 'Requested' : 'Choose ' + esc(x.name)}</button>` : ''}</div>`; }).join('')}</div>
-  <p class="muted">Every plan reads the same sources and keeps your data private to your workspace. Card checkout isn't switched on yet: choosing a plan sends a request, and the operator confirms it and sends an invoice. <a href="/pricing/" target="_blank" rel="noopener">Compare plans</a></p></div>`;
+    ${cur ? '<b>Your plan</b>' : !owner ? '' : subbed ? `<button class="ghost" data-portal="1">Switch to ${esc(x.name)}</button>` : p.checkout ? `<button class="${x.id === 'starter' ? 'pri' : 'ghost'}" data-buy="${x.id}">Subscribe to ${esc(x.name)}</button>` : `<button class="${x.id === 'starter' ? 'pri' : 'ghost'}" data-pick="${x.id}">${p.requested === x.id ? 'Requested' : 'Choose ' + esc(x.name)}</button>`}</div>`; }).join('')}</div>
+  <p class="muted">Every plan reads the same sources and keeps your data private to your workspace. ${p.checkout ? 'You pay by card through Stripe, and you can change plan, update the card, download invoices or cancel any time under Manage billing. Need an invoice or purchase order instead? Email kmelie@cloudonesoftware.com.' : "Card checkout isn't switched on yet: choosing a plan sends a request, and the operator confirms it and sends an invoice."} <a href="/pricing/" target="_blank" rel="noopener">Compare plans</a></p></div>`;
 }
 
 function workspaceView() {
@@ -100,6 +112,8 @@ async function click(e) {
   const t = e.target;
   if (t.id === 'samSave') { const v = $('#samKey').value.trim(); if (!v) return true; t.disabled = true; try { await C.api('secret', 'PUT', { name: 'sam_api_key', value: v }); U.msg = 'SAM.gov key saved.'; U.err = ''; await refreshPlan(); } catch (err) { U.err = err.message; } render(); return true; }
   if (t.id === 'opRotated') { t.disabled = true; try { await C.api('keyrotated', 'POST', { last4: $('#opLast4').value }); U.msg = 'Rotation recorded. You will be reminded at 80 days.'; await refreshPlan(); } catch (err) { U.err = err.message; } render(); return true; }
+  const by = t.closest('[data-buy]'); if (by) { by.disabled = true; by.textContent = 'Opening checkout…'; try { const r = await C.api('checkout', 'POST', { plan: by.dataset.buy, billing: U.bill || 'annual', apexClient: U.apex ?? !!U.plan.apexClient }); location.href = r.url; return true; } catch (err) { U.err = err.message; } render(); return true; }
+  const po = t.closest('[data-portal]'); if (po) { po.disabled = true; try { const r = await C.api('billingportal', 'POST', {}); location.href = r.url; return true; } catch (err) { U.err = err.message; } render(); return true; }
   const pk = t.closest('[data-pick]'); if (pk) { pk.disabled = true; try { const r = await C.api('subscription', 'POST', { plan: pk.dataset.pick, billing: U.bill || 'annual', apexClient: U.apex ?? !!U.plan.apexClient }); U.msg = r.quote ? `Requested ${r.quote.plan}: ${usd(r.quote.total)} a ${r.quote.per}${r.quote.discount ? ` after the ${usd(r.quote.discount)} APEX discount` : ''}. The operator will confirm and send an invoice.` : 'Requested.'; U.err = ''; await refreshPlan(); } catch (err) { U.err = err.message; } render(); return true; }
   if (t.id === 'mAdd') { t.disabled = true; try { const r = await C.api('members', 'POST', { email: $('#mEmail').value, role: $('#mRole').value, label: $('#mLabel').value, adviser: $('#mAdviser').checked }); U.msg = r.joined ? 'Added. They can open this workspace now.' : 'Added. They join the first time they sign in with that email.'; U.err = ''; U.members = null; } catch (err) { U.err = err.message; } render(); return true; }
   const d = t.closest('[data-mdel]'); if (d) { if (d.dataset.sure !== '1') { d.dataset.sure = '1'; d.textContent = 'Click again to remove'; return true; } try { await C.api('members/' + enc(d.dataset.mdel), 'DELETE'); U.members = null; U.msg = 'Removed.'; } catch (err) { U.err = err.message; } render(); return true; }

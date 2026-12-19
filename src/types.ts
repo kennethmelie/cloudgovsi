@@ -14,6 +14,8 @@ export interface Env {
   DEFAULT_WORKSPACE_ID: string;
   INBOUND_ADDRESS?: string;
   INBOUND_OWNER_ADDRESSES?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_PORTAL_CONFIG?: string;
 }
 
 export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'BidNet Direct' | 'Bonfire' | 'DemandStar' | 'OpenGov' | 'GSA eBuy' | 'NASA SEWP' | 'Grants.gov' | 'Recompete' | 'Other';

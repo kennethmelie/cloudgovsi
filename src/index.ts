@@ -1,3 +1,4 @@
+import { openPortal, startCheckout, stripeWebhook } from './billing';
 import { requireUser } from './auth';
 import { Db, enc } from './db';
 import { addOne, draft, extractRequirements, ingestEmail, scan, scoreAndSave } from './pipeline';
@@ -52,6 +53,9 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     const min = Number(url.searchParams.get('min_pwin') ?? 0) || 0;
     return json(await k.db.select('opportunities', `select=${OPP_COLS}&workspace_id=eq.${k.ws}&pwin=gte.${min}&order=pwin.desc.nullslast&limit=500`));
   }
+
+  // Stripe posts billing events here; each is re-read from Stripe before it is applied.
+  if (url.pathname === '/api/stripe/webhook' && req.method === 'POST') return stripeWebhook(req, env);
 
   // Public price list for the pricing page (no sign-in).
   if (url.pathname === '/api/pricing' && req.method === 'GET') return json({ plans: priceList(), apexDiscount: 25, trialDays: 14 });
@@ -232,6 +236,14 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST subscription': {
       if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can choose the plan.');
       return json(await requestPlan(env, ws, me.email, body));
+    }
+    case 'POST checkout': {
+      if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can choose the plan.');
+      return json(await startCheckout(env, ws, me.email, body, url.origin));
+    }
+    case 'POST billingportal': {
+      if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can manage billing.');
+      return json(await openPortal(env, ws, me.email, url.origin));
     }
     case 'GET quote': return json(quote(String(url.searchParams.get('plan') || ''), url.searchParams.get('billing') === 'monthly' ? 'monthly' : 'annual', url.searchParams.get('apex') === '1'));
     case 'PUT secret': {
