@@ -17,7 +17,7 @@
 - Never submits, signs, certifies or pays on the user's behalf, and never stores procurement portal passwords.
 
 ## Pricing
-- Plans from $29 a month. 14-day free trial with everything in Pro, no card needed: https://cloudgovsi.com/pricing/
+- Plans from $29 a month. 14-day free trial with everything in Pro, no card needed: https://cloudgovsi.com/pricing/ Pay by card (Stripe), monthly or yearly; invoices on request.
 
 ## Links
 - Website: https://cloudgovsi.com/
