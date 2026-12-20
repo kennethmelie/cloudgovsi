@@ -37,7 +37,8 @@ async function stripe(env: BillingEnv, method: 'GET' | 'POST', path: string, par
   const d: any = await r.json().catch(() => ({}));
   if (!r.ok) {
     console.error(JSON.stringify({ at: 'stripe', path: path.split('?')[0], status: r.status, error: d?.error?.message }));
-    throw new HttpError(502, 'The payment service could not complete that. Try again in a minute.');
+    if (r.status === 404 && path.startsWith('events/')) throw new HttpError(400, 'Unknown event.');
+    throw new HttpError(502, `The payment service could not complete that (${r.status === 401 || r.status === 403 ? 'the Stripe key is missing a permission' : d?.error?.code || 'error ' + r.status}). Try again in a minute.`);
   }
   return d;
 }
