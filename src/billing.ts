@@ -1,4 +1,5 @@
 /**
+ * Stripe adapter. Stripe is the merchant of record (Managed Payments), so tax, receipts and disputes are Stripe's.
  * Stripe adapter. The rest of the app knows plans and workspaces only; this file turns them into
  * Stripe Checkout and Customer Portal sessions, and turns Stripe events back into a workspace's plan.
  * Events are not trusted as posted: each one is fetched again from Stripe by id before it is applied.
@@ -31,7 +32,7 @@ async function stripe(env: BillingEnv, method: 'GET' | 'POST', path: string, par
   const q = params ? form(params).join('&') : '';
   const r = await fetch(`https://api.stripe.com/v1/${path}${method === 'GET' && q ? '?' + q : ''}`, {
     method,
-    headers: { authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, 'content-type': 'application/x-www-form-urlencoded', 'stripe-version': '2024-06-20' },
+    headers: { authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, 'content-type': 'application/x-www-form-urlencoded', 'stripe-version': '2025-03-31.basil' },
     body: method === 'POST' ? q : undefined,
   });
   const d: any = await r.json().catch(() => ({}));
@@ -68,11 +69,10 @@ export async function startCheckout(env: BillingEnv, ws: string, email: string, 
     mode: 'subscription',
     line_items: [{ price: price.id, quantity: 1 }],
     client_reference_id: ws,
-    ...(w.stripe_customer_id ? { customer: w.stripe_customer_id, customer_update: { address: 'auto', name: 'auto' } } : { customer_email: email }),
-    automatic_tax: { enabled: 'true' }, // Stripe Tax charges only where the company has added a registration
+    ...(w.stripe_customer_id ? { customer: w.stripe_customer_id } : { customer_email: email }),
+    managed_payments: { enabled: 'true' }, // Stripe (Link) is the merchant of record: it calculates, collects and remits sales tax and VAT
     ...(apex ? { discounts: [{ coupon: APEX_COUPON }] } : { allow_promotion_codes: 'true' }),
     billing_address_collection: 'required',
-    tax_id_collection: { enabled: 'true' },
     metadata: meta,
     subscription_data: { metadata: meta, description: `CloudGovSI ${PLANS[plan].name} for ${w.name}` },
     success_url: `${origin}/app/?billing=done#workspace`,
