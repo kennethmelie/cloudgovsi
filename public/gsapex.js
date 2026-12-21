@@ -13,6 +13,46 @@ const GS = {
   counties: ['Kern', 'San Luis Obispo', 'Santa Barbara', 'Ventura'], locator: 'https://www.apexaccelerators.us/',
 };
 const U = { apex: null, plan: null, msg: '', err: '' };
+// Golden State APEX's resources page, each paired with what CloudGovSI already does with it.
+const RES = [
+  ['Registrations', [
+    ['SAM.gov', 'https://sam.gov/content/home', 'Scanned every morning; your registration status is checked in readiness.', 'discover'],
+    ['Login.gov', 'https://www.login.gov/', 'Sign-in for SAM.gov and SBA sites. CloudGovSI never signs in for you.'],
+    ['NAICS', 'https://www.census.gov/naics/', 'Your codes in the capture profile drive scoring and scans.', 'profile'],
+    ['SBA Small Business Size Standard', 'https://www.sba.gov/document/support-table-size-standards', 'Size under each NAICS code is checked when a bid is scored.'],
+    ['UNSPSC', 'https://www.unspsc.org/', 'California classifies buys by UNSPSC; add your codes to the capture profile notes for Cal eProcure.', 'profile'],
+  ]],
+  ['Certifications', [
+    ['8(a) Program', 'https://www.sba.gov/federal-contracting/contracting-assistance-programs/8a-business-development-program', 'The APEX tab counts the 8(a) bids on your board it would open.', 'apex'],
+    ['HUB Zone', 'https://www.sba.gov/federal-contracting/contracting-assistance-programs/hubzone-program', 'Counted the same way on the APEX tab.', 'apex'],
+    ['WOSB', 'https://www.sba.gov/federal-contracting/contracting-assistance-programs/women-owned-small-business-federal-contract-program', 'Counted the same way on the APEX tab.', 'apex'],
+    ['Vetcert', 'https://veterans.certify.sba.gov/', 'VOSB and SDVOSB set-asides counted on the APEX tab.', 'apex'],
+    ['Caltrans', 'https://dot.ca.gov/work-with-caltrans', 'Caltrans bids and DBE certification. Add a Caltrans bid by link on Discover.', 'discover'],
+  ]],
+  ['Finding work', [
+    ['CaleProcure', 'https://caleprocure.ca.gov/pages/index.aspx', 'California state bids. Add one by link on Discover and it is scored like any other.', 'discover'],
+    ['Acquisition Gateway', 'https://acquisitiongateway.gov/', 'Federal forecasts. Add the Acquisition Gateway forecast page to Forecasts, local bids &amp; news to have it read each morning.', 'watch'],
+    ['USASpending', 'https://www.usaspending.gov/', 'Read for recompetes, price ranges and subcontractor search.', 'recompetes'],
+    ['SBA DSBS', 'https://dsbs.sba.gov/search/dsp_dsbs.cfm', 'Keep your DSBS profile current; primes search it. Find subcontractors uses SAM.gov and award data.', 'subfind'],
+    ['GSA Schedules', 'https://www.gsa.gov/buy-through-us/purchasing-programs/multiple-award-schedule', 'Labor-rate benchmarks come from GSA schedule contracts; GSA eBuy RFQs arrive by email.', 'rates'],
+    ['California High Speed Rail', 'https://hsr.ca.gov/business-opportunities/', 'Add a rail opportunity by link on Discover.', 'discover'],
+  ]],
+  ['Cybersecurity', [
+    ['CMMC', 'https://dodcio.defense.gov/CMMC/FAQ/', 'Your CMMC target and SPRS score are tracked on the APEX tab.', 'apex'],
+    ['Project Spectrum', 'https://www.projectspectrum.io/#/', 'Free DoD cybersecurity readiness tools; log what you complete as a session.'],
+  ]],
+  ['More free help', [
+    ['SBA', 'https://www.sba.gov/', 'Small Business Administration.'],
+    ['Central California SBDC Network', 'https://centralcasbdc.com/central-california-sbdc-network-central-california-sbdc', 'Free business advising (finance, planning) alongside APEX counseling.'],
+    ['Northern California SBDC Network', 'https://www.norcalsbdc.org/find-your-sbdc/', 'The same for Northern California.'],
+  ]],
+];
+function resCard() {
+  return `<div class="cgcard"><h4>Golden State APEX resources <small class="muted">${RES.reduce((n, [, l]) => n + l.length, 0)} links from their resources page, with what CloudGovSI does with each</small></h4>
+  <div class="apx-grid">${RES.map(([h, list]) => `<div><b>${esc(h)}</b><ul class="fwul">${list.map(([n, u, what, go]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a><small class="muted" style="display:block">${esc(what)}${go ? ` <button class="ghost" data-go="${go}" style="padding:0 6px;font-size:12px">Open</button>` : ''}</small></li>`).join('')}</ul></div>`).join('')}</div>
+  <p class="muted">From <a href="https://goldenstateapex.com/resources/" target="_blank" rel="noopener">goldenstateapex.com/resources</a>.</p></div>`;
+}
+
 const ext = (href, label, cls = 'ghost') => `<a class="btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
 const matches = () => Object.values(S.opps || {}).filter(o => o.scored_at && o.pwin >= C.threshold && !o.requires_subcontracting && (!o.due || o.due >= new Date().toLocaleDateString('en-CA'))).sort((a, b) => b.pwin - a.pwin);
 const inArea = () => { const p = S.profile || {}; const t = `${p.address || ''} ${p.county || ''} ${p.state || ''}`; return GS.counties.some(c => new RegExp(`\\b${c}\\b`, 'i').test(t)) ? true : /\b(CA|California)\b/.test(t) ? null : false; };
@@ -53,6 +93,7 @@ function view() {
       <p>Draft a one-page capability statement from your profile, then ask your specialist to review it. Tailor it to the agency you're targeting; anything missing is listed on the draft, not invented.</p>
       <input id="gsCapAgency" placeholder="Tailor to an agency (optional), e.g. Naval Base Ventura County" style="width:100%;margin-bottom:8px"><div class="bar"><button class="pri" id="gsCap">Draft capability statement</button></div></div>
   </div>
+  ${resCard()}
   <div class="cgcard"><h4>Log a Golden State APEX session or event</h4>
     <div class="bar"><select id="gsKind" style="width:auto"><option value="counseling">Counseling session</option><option value="proposal_review">Proposal review</option><option value="bid_match">Bid match</option><option value="registration">Registration help</option><option value="training">Training</option><option value="event">Event or matchmaking</option></select><input id="gsDay" type="date" value="${new Date().toLocaleDateString('en-CA')}" style="width:auto"><input id="gsTopic" placeholder="What it was about" style="flex:2"><button class="pri" id="gsLog">Log it</button></div>
     <p class="muted">Entries go to the same history as the APEX Accelerator tab.</p></div>
