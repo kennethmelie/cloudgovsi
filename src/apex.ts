@@ -42,6 +42,8 @@ export const TRL = ['', 'TRL 1: Basic principles observed', 'TRL 2: Technology c
 export const CENTERS: Record<string, { center: string; centerUrl: string; signupUrl: string; contactsUrl: string }> = {
   NJ: { center: 'NJIT APEX Accelerator', centerUrl: 'https://www.njit.edu/apex/', signupUrl: 'https://njitapex.ecenterdirect.com/signup', contactsUrl: 'https://www.njit.edu/apex/contacts' },
   // NJIT serves every NJ county except Union; Union County companies go to UCEDC's APEX Accelerator.
+  // Kern, San Luis Obispo, Santa Barbara and Ventura counties, California.
+  'CA-CENTRAL': { center: 'Golden State APEX', centerUrl: 'https://goldenstateapex.com/', signupUrl: 'https://goldenstateapex.ecenterdirect.com/signup', contactsUrl: 'https://goldenstateapex.com/small-business-government-contracting-services/' },
   'NJ-UNION': { center: 'UCEDC APEX Accelerator (Union County)', centerUrl: 'https://ucedc.com/', signupUrl: 'https://ucedc.com/contact/', contactsUrl: 'https://ucedc.com/contact/' },
 };
 
