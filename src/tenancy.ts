@@ -1,3 +1,4 @@
+import { addStandardWatch } from './watch';
 /**
  * Multi-company SaaS. Every company gets its own workspace; row-level security keeps each one's rows
  * to its own members, and the platform operator sees counts, never content. Each customer brings its
@@ -112,6 +113,7 @@ export async function createWorkspace(env: Env, userId: string, email: string, b
   const naics = String(b.naics || '').split(/[,\s]+/).filter(n => /^\d{6}$/.test(n)).slice(0, 12);
   await db.upsert('capture_profiles', { workspace_id: w.id, data: { legalName: name, uei, naics, contact: email, updatedAt: new Date().toISOString() } }, 'workspace_id');
   await db.insert('workspace_settings', { workspace_id: w.id, alert_email: email, digest_enabled: true }).catch(() => {});
+  await addStandardWatch(db, w.id).catch(() => {});
   if (b.samKey && String(b.samKey).trim().length >= 20) await setSecret(env, w.id, 'sam_api_key', String(b.samKey).trim(), email);
   await db.audit(w.id, 'workspace', `created by ${email} on the trial plan (ends ${trialEnds})`);
   return { id: w.id, name, plan: 'trial', trialEnds };

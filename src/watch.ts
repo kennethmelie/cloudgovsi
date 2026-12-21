@@ -40,6 +40,12 @@ export const CATALOG: { name: string; url: string; kind: WatchKind; area: string
   { name: 'Pentagon daily contract announcements (defense.gov)', url: 'https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10', kind: 'news', area: 'Award news' },
 ];
 
+/** Sources every workspace gets from the start; people can still remove them on the watch page. */
+export const STANDARD = CATALOG.filter(c => c.url === 'https://acquisitiongateway.gov/forecast-search');
+export async function addStandardWatch(db: Db, ws: string) {
+  for (const s of STANDARD) await db.upsert('watch_pages', { workspace_id: ws, url: s.url, name: s.name, kind: s.kind, added_by: 'CloudGovSI (standard)' }, 'workspace_id,url');
+}
+
 const ymd = () => new Date().toISOString().slice(0, 10);
 
 export async function listWatch(db: Db, ws: string) {
