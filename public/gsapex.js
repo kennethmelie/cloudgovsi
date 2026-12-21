@@ -31,7 +31,7 @@ const RES = [
   ]],
   ['Finding work', [
     ['CaleProcure', 'https://caleprocure.ca.gov/pages/index.aspx', 'California state bids. Add one by link on Discover and it is scored like any other.', 'discover'],
-    ['Acquisition Gateway', 'https://acquisitiongateway.gov/', 'Federal forecasts. Add the Acquisition Gateway forecast page to Forecasts, local bids &amp; news to have it read each morning.', 'watch'],
+    ['Acquisition Gateway', 'https://acquisitiongateway.gov/', 'Federal forecasts. Add the Acquisition Gateway forecast page to Forecasts, local bids & news to have it read each morning.', 'watch'],
     ['USASpending', 'https://www.usaspending.gov/', 'Read for recompetes, price ranges and subcontractor search.', 'recompetes'],
     ['SBA DSBS', 'https://dsbs.sba.gov/search/dsp_dsbs.cfm', 'Keep your DSBS profile current; primes search it. Find subcontractors uses SAM.gov and award data.', 'subfind'],
     ['GSA Schedules', 'https://www.gsa.gov/buy-through-us/purchasing-programs/multiple-award-schedule', 'Labor-rate benchmarks come from GSA schedule contracts; GSA eBuy RFQs arrive by email.', 'rates'],
