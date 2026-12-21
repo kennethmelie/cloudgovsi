@@ -28,8 +28,9 @@ function toOpp(ws: string, source: Source, l: Listing): Opportunity {
     due: isoDate(l.due), url: l.url && /^https:\/\//.test(l.url) ? l.url : null,
     summary: l.summary || null, naics: l.naics || null, set_aside: l.setAside || null,
     type: l.type || null, detail: l.detail ? l.detail.slice(0, 60000) : null,
-    // Every row in one save carries the same columns, so contacts is always set (null when the notice names none).
-    contacts: l.contacts && l.contacts.length ? l.contacts : null,
+    // Every row in one save carries the same columns, so contacts is always set (an empty list when the notice names none;
+    // the column is NOT NULL).
+    contacts: l.contacts && l.contacts.length ? l.contacts : [],
   } as Opportunity;
 }
 
