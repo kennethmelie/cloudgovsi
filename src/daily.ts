@@ -1,3 +1,4 @@
+import { GS_KEY, allowed as gsAllowed, settingsFrom as gsSettings } from './sources/govspend';
 import { checkAmendment } from './agents';
 import { Db } from './db';
 import { notify, settingsOf } from './notify';
@@ -29,7 +30,7 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
   // Coordinator: every source agent, SBA SUBNet included, runs at the same time.
   let subnet = 'not run';
   const [report] = await Promise.all([
-    scan(env, db, ws, ['SAM.gov', 'NJSTART', 'Grants.gov'], naics, ''),
+    scan(env, db, ws, ['SAM.gov', 'NJSTART', 'Grants.gov', ...(await govspendInMorning(env, ws, p?.data) ? ['GovSpend' as const] : [])], naics, ''),
     scanSubnet(env, db, ws, 12).then(r => { subnet = `${r.read} read, ${r.fresh} new`; }, (e: any) => { subnet = 'failed: ' + String(e?.message || e).slice(0, 120); }),
   ]);
   try { await scoreSubs(env, db, ws, undefined, true); } catch (e) { console.error('sub score', e); }
@@ -108,4 +109,10 @@ export async function daily(env: Env, db: Db, ws: string, threshold = 85) {
     await notify(env, s, 'daily_digest', `CloudGovSI: ${fresh.length} new match${fresh.length === 1 ? '' : 'es'}, ${dueSoon.length} deadline${dueSoon.length === 1 ? '' : 's'} soon`, lines, { fresh, dueSoon, amended, stale: stale.map(o => o.id) });
   }
   await db.audit(ws, 'daily', `started ${started}: ${fresh.length} new, ${amended.length} amended, ${stale.length} stale, ${lapsed.length} lapsed`);
+}
+
+/** GovSpend joins the morning scan only when approved, keyed, and left on by the workspace. */
+async function govspendInMorning(env: Env, ws: string, profile: any) {
+  if (!gsAllowed(env, (env as any).__kind || '') || !gsSettings(profile).daily) return false;
+  return !!(await secretInfo(env, ws))[GS_KEY];
 }

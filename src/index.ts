@@ -1,3 +1,4 @@
+import { GS_KEY, allowed as gsAllowed, gateOf as gsGate, saveSettings as gsSave, settingsFrom as gsSettings, testKey as gsTest } from './sources/govspend';
 import { openPortal, startCheckout, stripeWebhook } from './billing';
 import { requireUser } from './auth';
 import { Db, enc } from './db';
@@ -6,7 +7,7 @@ import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteLis
 import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
-import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
+import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, getSecret, secretInfo, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
 import { contacts, laborRates } from './intel';
@@ -110,6 +111,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     }
     case 'PUT profile': {
       const data = body && typeof body === 'object' ? body : {};
+      if (!data.govspend) { const [cur] = await db.select('capture_profiles', `select=data&${f}`); if (cur?.data?.govspend) data.govspend = cur.data.govspend; }
       await db.upsert('capture_profiles', { workspace_id: ws, data: { ...data, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }, 'workspace_id');
       await db.audit(ws, 'profile', 'updated by ' + me.email);
       return json({ ok: true });
@@ -249,6 +251,11 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'PUT secret': {
       if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can change keys.');
       const name = String(body.name || ''); const value = String(body.value || '').trim();
+      if (name === GS_KEY) {
+        if (!gsAllowed(env, (env as TenantEnv).__kind)) throw new HttpError(400, 'GovSpend is parked until it is approved.');
+        if (value.length < 16) throw new HttpError(400, 'That does not look like a GovSpend API key.');
+        await setSecret(env, ws, name, value, me.email); return json({ ok: true });
+      }
       if (name !== 'sam_api_key') throw new HttpError(400, 'Unknown key.');
       if (value.length < 20) throw new HttpError(400, 'That does not look like a SAM.gov API key.');
       if ((env as TenantEnv).__kind === 'internal') throw new HttpError(400, "The operator's own key is set in the Worker settings.");
@@ -260,6 +267,26 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       await new Db(env, 'service').upsert('workspace_secrets', { workspace_id: ws, name: 'sam_api_key', value_enc: 'held-in-worker-secrets', last4: String(body.last4 || '').slice(-4) || null, set_at: new Date().toISOString(), set_by: me.email }, 'workspace_id,name');
       await db.audit(ws, 'secret', `operator SAM.gov key rotation recorded by ${me.email}`);
       return json({ ok: true });
+    }
+    case 'GET govspend': {
+      const info = (await secretInfo(env, ws))[GS_KEY];
+      const prof = (await db.select('capture_profiles', `select=data&${f}`))[0]?.data || {};
+      return json({ gate: gsGate(env), allowed: gsAllowed(env, (env as TenantEnv).__kind), key: info ? { last4: info.last4, setAt: info.setAt } : null, settings: gsSettings(prof), owner: pick.role === 'owner' });
+    }
+    case 'PUT govspend': {
+      if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can change the GovSpend search.');
+      if (!gsAllowed(env, (env as TenantEnv).__kind)) throw new HttpError(400, 'GovSpend is parked until it is approved.');
+      return json(await gsSave(db, ws, body, me.email));
+    }
+    case 'POST govspendtest': {
+      if (!gsAllowed(env, (env as TenantEnv).__kind)) throw new HttpError(400, 'GovSpend is parked until it is approved.');
+      const key = await getSecret(env, ws, GS_KEY); if (!key) throw new HttpError(400, 'Save your GovSpend API key first.');
+      const r = await gsTest(key); await db.audit(ws, 'govspend', `${me.email} tested the GovSpend key: OK, ${r.fields} bid fields, no records used`); return json(r);
+    }
+    case 'DELETE govspendkey': {
+      if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can remove keys.');
+      await new Db(env, 'service').call(`/workspace_secrets?workspace_id=eq.${ws}&name=eq.${GS_KEY}`, { method: 'DELETE' });
+      await db.audit(ws, 'secret', `GovSpend API key removed by ${me.email}`); return json({ ok: true });
     }
     case 'GET members': return json(await listMembers(env, ws));
     case 'POST members': { if (pick.role !== 'owner') throw new HttpError(403, 'Only an owner can add people.'); return json(await addMember(env, ws, me.email, body)); }

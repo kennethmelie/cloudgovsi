@@ -18,8 +18,8 @@ export interface Env {
   STRIPE_PORTAL_CONFIG?: string;
 }
 
-export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'BidNet Direct' | 'Bonfire' | 'DemandStar' | 'OpenGov' | 'GSA eBuy' | 'NASA SEWP' | 'Grants.gov' | 'Recompete' | 'Other';
-export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave', 'BidNet Direct', 'Bonfire', 'DemandStar', 'OpenGov', 'GSA eBuy', 'NASA SEWP', 'Grants.gov', 'Recompete', 'Other'];
+export type Source = 'SAM.gov' | 'NJSTART' | 'Public Purchase' | 'IonWave' | 'BidNet Direct' | 'Bonfire' | 'DemandStar' | 'OpenGov' | 'GSA eBuy' | 'NASA SEWP' | 'Grants.gov' | 'GovSpend' | 'Recompete' | 'Other';
+export const SOURCES: Source[] = ['SAM.gov', 'NJSTART', 'Public Purchase', 'IonWave', 'BidNet Direct', 'Bonfire', 'DemandStar', 'OpenGov', 'GSA eBuy', 'NASA SEWP', 'Grants.gov', 'GovSpend', 'Recompete', 'Other'];
 
 /** Which source a solicitation link belongs to, from its host. */
 export function sourceForUrl(u: string): Source {

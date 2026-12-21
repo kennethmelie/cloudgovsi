@@ -7,6 +7,8 @@ import { pageText, snapshot, Snapshot, URLS } from './sources/browser';
 import { samDescription, searchSam } from './sources/sam';
 import { relevantGrants, searchGrants } from './sources/grants';
 import { searchNjstart } from './sources/njstart';
+import { GS_KEY, allowed as gsAllowed, searchGovspend, settingsFrom as gsSettings } from './sources/govspend';
+import { getSecret } from './tenancy';
 import { libraryFor } from './docs';
 import { pool, withTimeout } from './agentpool';
 import { EMAIL_SOURCES, Env, HttpError, Listing, Opportunity, Source } from './types';
@@ -75,6 +77,13 @@ async function readListings(env: Env, source: Source, naics: string[], keywords:
   if (source === 'Grants.gov') {
     const kws = keywords ? [keywords] : grantKw.length ? grantKw : ['software', 'cybersecurity', 'artificial intelligence', 'cloud computing', 'education technology'];
     return relevantGrants(await searchGrants(kws.slice(0, 6)));
+  }
+  if (source === 'GovSpend') {
+    // Parked until the platform switch is on; then only with the workspace's own GovSpend key.
+    if (!ws || !db || !gsAllowed(env, (env as any).__kind || '')) throw new HttpError(400, 'GovSpend is parked until it is approved.');
+    const key = await getSecret(env, ws, GS_KEY);
+    if (!key) throw new HttpError(400, 'Add your GovSpend API key on the Discover tab.');
+    return searchGovspend(key, gsSettings(await profileOf(db, ws)));
   }
   // Public Purchase and IonWave hide bids behind sign-ins, so their bids arrive by email instead (see ingestEmail).
   return [];
@@ -150,7 +159,7 @@ export async function scoreAndSave(env: Env, db: Db, ws: string, opps: Opportuni
 }
 
 /** Each source agent gets its own time limit; the slowest one decides the scan time, not the sum. */
-const SOURCE_TIMEOUT: Partial<Record<Source, number>> = { 'SAM.gov': 120000, NJSTART: 90000, 'Grants.gov': 90000 };
+const SOURCE_TIMEOUT: Partial<Record<Source, number>> = { 'SAM.gov': 120000, NJSTART: 90000, 'Grants.gov': 90000, GovSpend: 60000 };
 
 /** Coordinator: every source agent starts at once, reads its listings, and hands them to the scoring agents. */
 export async function scan(env: Env, db: Db, ws: string, sources: Source[], naics: string[], keywords: string) {
@@ -161,6 +170,7 @@ export async function scan(env: Env, db: Db, ws: string, sources: Source[], naic
   const agents = sources.filter(source => {
     if (EMAIL_SOURCES.includes(source)) { report[source] = 'Arrives by email; nothing to scan'; return false; }
     if (source === 'Recompete' || source === 'Other') { report[source] = 'Added by link'; return false; }
+    if (source === 'GovSpend' && !gsAllowed(env, (env as any).__kind || '')) { report[source] = 'Parked until approved'; return false; }
     return true;
   });
   await Promise.all(agents.map(async source => {

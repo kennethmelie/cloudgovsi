@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STAGES = [['new','New match','#579bfc'],['qualify','Qualifying','#a25ddc'],['write','Writing','#fdab3d'],['ready','Ready to submit','#00c875'],['submitted','Submitted','#037f4c'],['nobid','No bid','#c4c4c4'],['won','Won','#00c875'],['lost','Lost','#df2f4a']];
-const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' }, 'Grants.gov': { c: '#037f4c', desc: 'Federal grants from the public Grants.gov API, forecasted and posted. No login.' }, 'Recompete': { c: '#784bd1', desc: 'Contracts in your NAICS codes ending in 3 to 18 months, from USAspending.gov.' }, 'IonWave': { c: '#ff642e', desc: 'Bid notices from agencies on IonWave, such as University of Kansas eBids. CloudGovSI never signs in.' }, 'BidNet Direct': { c: '#225091', desc: 'State and local bid alerts from BidNet Direct. Point your BidNet alert email at the address below.' }, 'Bonfire': { c: '#e2445c', desc: 'Bid alerts from agencies on Bonfire (Euna Procurement). Add the address below as your Bonfire notification email.' }, 'DemandStar': { c: '#00a9ff', desc: 'Bid alerts from DemandStar agencies. Send your DemandStar notifications to the address below.' }, 'OpenGov': { c: '#5559df', desc: 'Bid alerts from agencies on OpenGov Procurement. Follow the agencies there and route the emails here.' }, 'GSA eBuy': { c: '#112e51', desc: 'RFQ notices for your GSA Schedule. Forward eBuy emails to the address below; CloudGovSI never signs in to eBuy.' }, 'NASA SEWP': { c: '#0b3d91', desc: 'SEWP RFQ notices for contract holders and their resellers. Forward them to the address below.' } };
+const SRC = { 'SAM.gov': { c: '#0073ea', desc: 'Federal notices from the public sam.gov search, active only. No login.' }, 'NJSTART': { c: '#00c875', desc: 'New Jersey open bids from the public NJSTART search. No login.' }, 'Public Purchase': { c: '#a25ddc', desc: 'State and local bids from Public Purchase\'s daily bid emails. CloudGovSI never signs in.' }, 'Grants.gov': { c: '#037f4c', desc: 'Federal grants from the public Grants.gov API, forecasted and posted. No login.' }, 'Recompete': { c: '#784bd1', desc: 'Contracts in your NAICS codes ending in 3 to 18 months, from USAspending.gov.' }, 'IonWave': { c: '#ff642e', desc: 'Bid notices from agencies on IonWave, such as University of Kansas eBids. CloudGovSI never signs in.' }, 'BidNet Direct': { c: '#225091', desc: 'State and local bid alerts from BidNet Direct. Point your BidNet alert email at the address below.' }, 'Bonfire': { c: '#e2445c', desc: 'Bid alerts from agencies on Bonfire (Euna Procurement). Add the address below as your Bonfire notification email.' }, 'DemandStar': { c: '#00a9ff', desc: 'Bid alerts from DemandStar agencies. Send your DemandStar notifications to the address below.' }, 'OpenGov': { c: '#5559df', desc: 'Bid alerts from agencies on OpenGov Procurement. Follow the agencies there and route the emails here.' }, 'GSA eBuy': { c: '#112e51', desc: 'RFQ notices for your GSA Schedule. Forward eBuy emails to the address below; CloudGovSI never signs in to eBuy.' }, 'NASA SEWP': { c: '#0b3d91', desc: 'SEWP RFQ notices for contract holders and their resellers. Forward them to the address below.' }, 'GovSpend': { c: '#1f6f8b', desc: 'State and local bids from your own GovSpend account, read through the GovSpend API with your key. Each scan uses GovSpend records from your plan, up to the cap you set.' } };
 const EMAILED = ['Public Purchase', 'IonWave', 'BidNet Direct', 'Bonfire', 'DemandStar', 'OpenGov', 'GSA eBuy', 'NASA SEWP'];
 const TABS = [['overview','Overview'],['eligibility','Eligibility'],['technical','Technical'],['forms','Forms & certifications'],['pricing','Pricing'],['pastPerformance','Past performance'],['personnel','Personnel'],['submission','Submission'],['matrix','Compliance matrix']];
 const ST = { met: ['Met','var(--green)'], gap: ['Gap','var(--red)'], open: ['Confirm','var(--orange)'] };
@@ -61,10 +61,29 @@ function renderBoard() {
   const hidden = all.length - show.length;
   $('#board').innerHTML = (h || `<div class="empty"><b>Nothing meets ${threshold}% as prime yet.</b><br>Lower the bar, or scan for more.</div>`) + (hidden ? `<p style="color:var(--mute)">${hidden} more below ${threshold}% or needing subcontractors are hidden.</p>` : '');
 }
+// GovSpend: parked until the operator switches it on, then each company uses its own key.
+function gsCard(s, st) {
+  const g = S.gs;
+  if (g === undefined) { S.gs = null; api('govspend').then(r => { S.gs = r; renderSources(); }).catch(() => { S.gs = { gate: 'off', allowed: false }; renderSources(); }); }
+  const head = `<div class="card" style="--cc:${s.c}"><h3>GovSpend</h3><p>${esc(s.desc)}</p>`;
+  if (!g) return head + '<div class="st">Loading…</div></div>';
+  if (!g.allowed) return head + '<div class="st"><b>Parked.</b> This source switches on after GovSpend API access is confirmed and the operator approves it.</div></div>';
+  const v = g.settings || {};
+  const keyLine = g.key ? `Key ending …${esc(g.key.last4 || '')}, saved ${esc(new Date(g.key.setAt).toLocaleDateString())}` : 'No GovSpend API key saved yet';
+  const form = !g.owner ? '' : `<label class="st">GovSpend API key<input id="gsKey" type="password" autocomplete="off" placeholder="${g.key ? 'Paste a new key to replace it' : 'Paste your GovSpend API key'}"></label>
+    <button class="ghost" id="gsSaveKey">Save key</button>${g.key ? ' <button class="ghost" id="gsTest">Test key</button> <button class="ghost" id="gsDelKey">Remove key</button>' : ''}
+    <label class="st">Keywords (comma separated)<input id="gsKw" value="${esc((v.keywords || []).join(', '))}" placeholder="software development, cybersecurity"></label>
+    <label class="st">States (two-letter codes, blank for all)<input id="gsStates" value="${esc((v.states || []).join(', '))}" placeholder="NJ, NY, PA"></label>
+    <label class="st">Most records per scan<input id="gsMax" type="number" min="10" max="200" value="${esc(v.maxRecords || 50)}"></label>
+    <label class="chk"><input id="gsDaily" type="checkbox" ${v.daily !== false ? 'checked' : ''}>Include in the morning scan</label>
+    <button class="ghost" id="gsSave">Save search</button>`;
+  return head + `<div class="st">${esc(keyLine)}</div><div class="st">${esc(st)}</div>${form}${g.key ? '<button class="ghost scan1" data-s="GovSpend">Scan GovSpend</button>' : ''}</div>`;
+}
 function renderSources() {
   $('#srcCards').innerHTML = Object.entries(SRC).map(([n, s]) => {
     const r = S.runs.find(x => x.source === n);
     const st = r ? (r.status === 'failed' ? 'Last scan failed: ' + (r.note || '') : r.status === 'running' ? 'Scanning…' : `${r.found ?? 0} read, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'Not scanned yet';
+    if (n === 'GovSpend') return gsCard(s, st);
     if (n === 'Recompete') return `<div class="card" style="--cc:${s.c}"><h3>Recompetes</h3><p>${esc(s.desc)}</p><button class="ghost" data-go="recompetes">Open recompetes</button></div>`;
     if (EMAILED.includes(n)) {
       const em = r ? (r.status === 'failed' ? 'Last email failed: ' + (r.note || '') : `Last email: ${r.found ?? 0} bids, ${r.new_count ?? 0} new`) + ' · ' + new Date(r.started_at).toLocaleString() : 'No bid email received yet';
@@ -156,6 +175,13 @@ document.addEventListener('click', async e => {
   const rs = e.target.closest('.rs'); if (rs) {
     const rq = S.req[S.sel]; const tabs = { ...rq.tabs }; tabs[rs.dataset.k] = tabs[rs.dataset.k].map(x => x.id === rs.dataset.i ? { ...x, status: x.status === 'met' ? 'gap' : x.status === 'gap' ? 'open' : 'met' } : x);
     rq.tabs = tabs; renderContract(); api('requirements/' + encodeURIComponent(S.sel), 'PUT', { tabs }).catch(err => note(err.message)); return;
+  }
+  if (['gsSaveKey', 'gsTest', 'gsDelKey', 'gsSave'].includes(e.target.id)) {
+    const b = e.target, done = async m => { S.gs = await api('govspend'); renderSources(); $('#scanLog').textContent = m; };
+    if (b.id === 'gsSaveKey') return busy(b, 'Saving…', async () => { const v = $('#gsKey').value.trim(); if (!v) throw new Error('Paste the key first.'); await api('secret', 'PUT', { name: 'govspend_api_key', value: v }); await done('GovSpend key saved. Click Test key to check it; the test uses no records.'); });
+    if (b.id === 'gsTest') return busy(b, 'Testing…', async () => { const r = await api('govspendtest', 'POST', {}); $('#scanLog').textContent = `GovSpend accepted the key (${r.fields} bid fields). No records were used.`; });
+    if (b.id === 'gsDelKey') return busy(b, 'Removing…', async () => { await api('govspendkey', 'DELETE'); await done('GovSpend key removed.'); });
+    return busy(b, 'Saving…', async () => { await api('govspend', 'PUT', { keywords: $('#gsKw').value, states: $('#gsStates').value, maxRecords: Number($('#gsMax').value), daily: $('#gsDaily').checked }); await done('GovSpend search saved.'); });
   }
   const s1 = e.target.closest('.scan1'); if (s1) { busy(s1, 'Scanning…', async () => { const r = await api('scan', 'POST', { sources: [s1.dataset.s], naics: $$('#naicsBox input:checked').map(i => i.value), keywords: $('#kw').value.trim() }); $('#scanLog').textContent = Object.entries(r.report).map(([k, v]) => k + ': ' + v).join('\n'); await load(); }); return; }
   const id = e.target.id; const o = S.opps[S.sel];
