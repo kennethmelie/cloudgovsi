@@ -24,6 +24,8 @@
     "CLAUDE_MODEL_FAST": "claude-sonnet-5-5",
     "CLAUDE_MODEL_DEEP": "claude-opus-5-5",
     "DEFAULT_WORKSPACE_ID": "6c0d1a5e-7c1a-4c2b-9a51-0c10d6f0a001",
+    // GovSpend source: "" parked, "operator" = operator workspace only (testing), "on" = every workspace (approved).
+    "GOVSPEND_ENABLED": "operator",
     // Public Purchase bid emails arrive here through Cloudflare Email Routing.
     "INBOUND_ADDRESS": "bids@cloudgovsi.com",
     // Besides Public Purchase itself, only these addresses may forward bid emails in.
