@@ -52,8 +52,13 @@ export async function recompeteList(db: Db, ws: string) {
   const profile: any = await profileOf(db, ws);
   const naics: string[] = (profile.naics || []).filter((n: string) => /^\d{6}$/.test(n));
   if (!naics.length) throw new HttpError(400, 'Add NAICS codes to the capture profile first.');
-  const list = await recompetes(naics);
-  return list.sort((a, b) => a.end.localeCompare(b.end)).slice(0, 150);
+  // USAspending takes several seconds for four pages; award end dates change slowly, so keep the list for 12 hours per NAICS set.
+  const key = 'recompetes:' + [...naics].sort().join(',');
+  const [c] = await db.select('sam_cache', `select=listings,at&workspace_id=eq.${ws}&key=eq.${encodeURIComponent(key)}`).catch(() => []);
+  if (c && Date.now() - Date.parse(c.at) < 12 * 3600e3 && Array.isArray(c.listings)) return c.listings;
+  const list = (await recompetes(naics)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 150);
+  await db.upsert('sam_cache', [{ workspace_id: ws, key, listings: list, at: new Date().toISOString() }], 'workspace_id,key').catch(() => {});
+  return list;
 }
 
 /** Tracks a recompete as a pursuit on the board (source "Recompete"). */

@@ -7,6 +7,7 @@ import { briefing, capturePlan, goNoGo, marketIntel, outreachDraft, recompeteLis
 import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
+import { collectGarbage } from './gc';
 import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, getSecret, secretInfo, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
@@ -67,6 +68,8 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   if (parts[0] === 'workspaces' && req.method === 'POST') return json(await createWorkspace(env, me.userId, me.email, await req.json().catch(() => ({}))));
   if (parts[0] === 'admin') {
     if (!isOperator(env, me.email)) throw new HttpError(403, 'Operator only.');
+    if (req.method === 'GET' && parts[1] === 'gc') return json(await collectGarbage(env, true));
+    if (req.method === 'POST' && parts[1] === 'gc') return json(await collectGarbage(env, false));
     if (req.method === 'GET') return json(await tenants(env));
     if (req.method === 'PATCH' && parts[1]) return json(await setTenant(env, decodeURIComponent(parts[1]), me.email, await req.json().catch(() => ({}))));
     throw new HttpError(404, 'No such endpoint.');
@@ -91,9 +94,14 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       const [w, profile, opportunities, requirements, drafts, ledger, runs, tasks, notes, amendments, documents, settings, keys, members, subNotices, primes] = await Promise.all([
         db.select('workspaces', `select=id,name&id=eq.${ws}`),
         db.select('capture_profiles', `select=data&${f}`),
-        db.select('opportunities', `select=${OPP_COLS}&${f}&order=pwin.desc.nullslast&limit=1000`),
-        db.select('requirements', `select=opportunity_id,overview,tabs,extracted_at&${f}`),
-        db.select('drafts', `select=opportunity_id,fields,answers,drafted_at,packaged_at,review,win_plan&${f}`),
+        // Every open or still-pursued bid, plus the most recent closed no-bids and losses. A single capped query used to drop unscored bids once there were more than 1,000.
+        Promise.all([
+          db.select('opportunities', `select=${OPP_COLS}&${f}&or=(stage.not.in.(nobid,lost),due.gte.${new Date().toISOString().slice(0, 10)},due.is.null)&order=pwin.desc.nullslast&limit=5000`),
+          db.select('opportunities', `select=${OPP_COLS}&${f}&stage=in.(nobid,lost)&due=lt.${new Date().toISOString().slice(0, 10)}&order=due.desc&limit=300`),
+        ]).then(([a, b]) => a.concat(b)),
+        // Requirements and drafts are heavy and used one bid at a time: the app loads them on demand (GET bidwork/<id>).
+        db.select('requirements', `select=opportunity_id,extracted_at&${f}`),
+        db.select('drafts', `select=opportunity_id,drafted_at,packaged_at&${f}`),
         db.select('audit_ledger', `select=id,at,action,detail,hash&${f}&order=id.desc&limit=200`),
         db.select('scan_runs', `select=source,started_at,finished_at,found,new_count,status,note&${f}&order=id.desc&limit=30`),
         db.select('tasks', `select=id,opportunity_id,title,due,owner_email,done,kind&${f}&order=due.asc.nullslast&limit=1000`),
@@ -192,6 +200,13 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST subscore': return json(await scoreSubs(env, db, ws, Array.isArray(body.ids) ? body.ids.map(String).slice(0, 100) : undefined));
     case 'POST subnet': return json(await scanSubnet(env, db, ws, Math.min(12, Math.max(1, Number(body.pages) || 12))));
     case 'POST primes': return json(await buildPrimes(env, db, ws));
+    case 'GET bidwork': {
+      const [[rq], [dr]] = await Promise.all([
+        db.select('requirements', `select=opportunity_id,overview,tabs,extracted_at&${f}&opportunity_id=eq.${enc(id)}`),
+        db.select('drafts', `select=opportunity_id,fields,answers,drafted_at,packaged_at,review,win_plan&${f}&opportunity_id=eq.${enc(id)}`),
+      ]);
+      return json({ requirements: rq || null, draft: dr || null });
+    }
     case 'GET subready': return json(await readyToSub(db, ws));
     case 'PUT subready': return json(await saveSubReady(db, ws, me.email, body || {}));
     case 'POST teaming': return json(await teamingDraft(env, db, ws, String(body.kind || ''), String(body.id || '')));
@@ -531,6 +546,7 @@ export default {
     // Every 10 minutes: prepare the next campaign packages. Once a day: the full morning run.
     // Every 10 minutes: campaign packages for every workspace with a campaign on, then one customer's morning run.
     if (ev.cron === '*/10 * * * *') { ctx.waitUntil(tick(env, db).catch(e => console.error('tick', e))); return; }
+    ctx.waitUntil(collectGarbage(env, false).then(r => console.log(JSON.stringify({ at: 'gc', report: r.report }))).catch(e => console.error('gc', e)));
     ctx.waitUntil((async () => { const t = await tenantEnv(env, env.DEFAULT_WORKSPACE_ID); try { await daily(t, db, env.DEFAULT_WORKSPACE_ID); } finally { await flushUsage(env, t); } })().catch(e => console.error('daily', e)));
   },
 };

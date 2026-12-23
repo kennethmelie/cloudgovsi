@@ -26,8 +26,9 @@ function showOnboard() { $('#app').hidden = true; $('#gate').hidden = false; $('
 async function load() {
   const d = await api('state');
   S.opps = {}; d.opportunities.forEach(o => S.opps[o.id] = o);
-  S.req = {}; d.requirements.forEach(r => S.req[r.opportunity_id] = r);
-  S.drafts = {}; d.drafts.forEach(r => S.drafts[r.opportunity_id] = r);
+  S.req = {}; d.requirements.forEach(r => S.req[r.opportunity_id] = { ...r, lazy: true });
+  S.drafts = {}; d.drafts.forEach(r => S.drafts[r.opportunity_id] = { ...r, lazy: true });
+  S.full = {};
   S.profile = d.profile; S.ledger = d.ledger; S.runs = d.runs;
   Object.assign(S, { tasks: d.tasks || [], notes: d.notes || [], amendments: d.amendments || [], documents: d.documents || [], settings: d.settings || {}, keys: d.keys || [], role: d.role || 'viewer', email: d.email || '', subNotices: d.subNotices || [], primes: d.primes || [] });
   $('#whoEmail').textContent = d.email || '';
@@ -96,8 +97,20 @@ function renderSources() {
 }
 const pick = () => '<div class="empty">Pick an opportunity on the board first.</div>';
 const pillFor = (x, k) => `<button class="pill rs" data-k="${k}" data-i="${esc(x.id)}" style="background:${ST[x.status][1]}">${ST[x.status][0]}</button>`;
+// Requirements and drafts arrive one bid at a time. Returns true while they are still loading.
+function needFull(id, el) {
+  if (!((S.req[id] || {}).lazy || (S.drafts[id] || {}).lazy)) return false;
+  if (el) el.innerHTML = '<div class="empty">Loading…</div>';
+  if (!S.full[id]) S.full[id] = api('bidwork/' + encodeURIComponent(id)).then(r => {
+    if (r.requirements) S.req[id] = r.requirements; else delete S.req[id];
+    if (r.draft) S.drafts[id] = r.draft; else delete S.drafts[id];
+    render();
+  }).catch(e => { delete S.full[id]; note(e.message); });
+  return true;
+}
 function renderContract() {
   const o = S.opps[S.sel]; if (!o) { $('#contract').innerHTML = pick(); return; }
+  if (needFull(o.id, $('#contract'))) return;
   const rq = S.req[o.id] || {}; const ov = rq.overview || {}; const tabs = rq.tabs;
   const verdict = !o.scored_at ? 'Not scored' : o.requires_subcontracting ? 'Needs subcontractors' : o.pwin >= threshold ? 'Bid as prime' : 'Below your bar';
   let h = `<div class="hero"><div><h2>${esc(o.title)}</h2><div class="meta"><span>${esc(o.number || '')}</span><span>${esc(o.agency || '')}</span><span>Due ${esc(o.due || ov.due || '—')}</span><span>${esc(o.source)}</span>${safeUrl(o.url) ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">Open listing</a>` : ''}</div></div><div class="big" style="color:${o.scored_at ? pcol(o.pwin) : 'var(--mute)'}">${o.scored_at ? o.pwin + '%' : '—'}<small>${esc(verdict)}</small></div></div>`;
@@ -115,6 +128,7 @@ function renderContract() {
 }
 function renderSubmit() {
   const o = S.opps[S.sel]; if (!o) { $('#submit').innerHTML = pick(); return; }
+  if (needFull(o.id, $('#submit'))) return;
   const rq = S.req[o.id]; const d = S.drafts[o.id] || {}; const f = d.fields || []; const need = f.filter(x => x.needsInput);
   const portal = (rq && rq.overview && safeUrl(rq.overview.portalUrl)) || (o.source === 'NJSTART' ? 'https://www.njstart.gov' : o.source === 'Public Purchase' ? 'https://www.publicpurchase.com' : 'https://sam.gov');
   const stepIdx = o.stage === 'submitted' ? 6 : !rq ? 0 : !f.length ? 1 : need.length ? 2 : d.packaged_at ? 5 : 3;
@@ -255,7 +269,7 @@ async function download(path, name) {
 }
 /** Only https links are ever rendered as clickable. */
 const safeHref = u => /^https:\/\//i.test(String(u || '')) ? String(u) : '#';
-window.CGS = { S, $, $$, esc, api, auth, download, safeHref, load, busy, go, render, note, showApp, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
+window.CGS = { S, $, $$, esc, api, needFull, auth, download, safeHref, load, busy, go, render, note, showApp, get threshold() { return threshold; }, get token() { return token; }, STAGES, SRC };
 (async () => {
   const cfg = await fetch('/api/config').then(r => r.json());
   sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); inbound = cfg.inbound || '';

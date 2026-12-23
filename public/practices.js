@@ -60,7 +60,7 @@ const save = (id, v) => { try { localStorage.setItem(key(id), JSON.stringify(v))
 const U = { opp: '' };
 const subTab = t => { window.CGS_SUBTAB = t; };
 const today = () => new Date().toLocaleDateString('en-CA');
-const open = () => Object.values(S.opps || {}).filter(o => !o.due || o.due >= today()).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
+const open = () => Object.values(S.opps || {}).filter(o => !['nobid', 'lost', 'won', 'submitted'].includes(o.stage) && (!o.due || o.due >= today()) && (o.stage !== 'new' || (o.pwin ?? 0) >= C.threshold)).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
 
 function view() {
   const list = open(); if (U.opp && !S.opps?.[U.opp]) U.opp = '';

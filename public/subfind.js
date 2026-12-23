@@ -37,7 +37,8 @@ function viewFind() {
   const el = $('#subfind'); if (!el) return;
   const list = pickOpp();
   if (!list.length) { el.innerHTML = '<div class="empty"><b>No open bids yet.</b><br>Scan from Discover, then come back to find subcontractors for a bid.</div>'; return; }
-  const o = S.opps[U.opp]; const rq = S.req[o.id] || {}; const t = o.team || {}; const s = t.search;
+  const o = S.opps[U.opp]; if (C.needFull(o.id)) { el.innerHTML = '<div class="empty">Loading…</div>'; return; }
+  const rq = S.req[o.id] || {}; const t = o.team || {}; const s = t.search;
   const n = s?.need || {};
   const naics = n.naics || o.naics || ((S.profile || {}).naics || [])[0] || '';
   const work = Object.values(rq.tabs || {}).flat().filter(x => x && x.status === 'gap').map(x => x.text).slice(0, 8);
