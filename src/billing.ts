@@ -37,8 +37,9 @@ async function stripe(env: BillingEnv, method: 'GET' | 'POST', path: string, par
   });
   const d: any = await r.json().catch(() => ({}));
   if (!r.ok) {
+    // A webhook naming an event Stripe never sent is someone probing the endpoint, not a fault: warn, don't alert.
+    if (r.status === 404 && path.startsWith('events/')) { console.warn(JSON.stringify({ at: 'stripe', note: 'unknown event id posted to webhook' })); throw new HttpError(400, 'Unknown event.'); }
     console.error(JSON.stringify({ at: 'stripe', path: path.split('?')[0], status: r.status, error: d?.error?.message }));
-    if (r.status === 404 && path.startsWith('events/')) throw new HttpError(400, 'Unknown event.');
     throw new HttpError(502, `The payment service could not complete that (${r.status === 401 || r.status === 403 ? 'the Stripe key is missing a permission' : d?.error?.code || 'error ' + r.status}). Try again in a minute.`);
   }
   return d;
