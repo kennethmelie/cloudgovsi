@@ -193,7 +193,7 @@ const X = window.CGSX || {};
 window.CGSX = {
   ...X,
   titles: { ...(X.titles || {}), subfind: ['Find subcontractors', 'Subs for one bid, matched on NAICS, size, set-aside status, SAM.gov standing, location and past performance.'], subbench: ['Sub availability', "Who is available, committed or exclusive, and whether each team meets the limitations on subcontracting."] },
-  render(v) { X.render?.(v); if (v === 'subfind') { if (!U.bench) loadBench().then(viewFind).catch(() => {}); viewFind(); } if (v === 'subbench') viewBench(); },
+  render(v) { X.render?.(v); if (v === 'subfind') { if (!U.bench) loadBench().then(viewFind).catch(() => {}); viewFind(); } if (v === 'subbench') { viewBench(); loadBench(true).then(viewBench).catch(() => {}); } },
   async click(e) { if ((S.view === 'subfind' || S.view === 'subbench') && await click(e)) return true; return X.click ? X.click(e) : false; },
 };
 })();
