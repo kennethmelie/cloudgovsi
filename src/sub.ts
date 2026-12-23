@@ -2,6 +2,8 @@ import { pool } from './agentpool';
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf, slug } from './pipeline';
+import { relationship } from './apex';
+import { vaultState } from './vault';
 import { today } from './prompts';
 import { Snapshot } from './sources/browser';
 import { searchAwards } from './sources/usaspending';
@@ -244,7 +246,43 @@ Return a JSON array: [{"name":"exactly as given","fit":0,"why":""}]`) : [];
 
 /* ---------- 4. teaming outreach (draft only) ---------- */
 
-export function outreachPrompt(profile: any, kind: 'bid' | 'notice' | 'prime', target: any) {
+/** What a prime wants to see before taking on a subcontractor, from the profile, the APEX record and the vault. */
+export async function readyToSub(db: Db, ws: string) {
+  const [profile, rel, vault] = await Promise.all([profileOf(db, ws), relationship(db, ws).catch(() => ({})), vaultState(db, ws).catch(() => ({ slots: [] }))]) as [any, any, any];
+  const slot = (id: string) => (vault.slots || []).find((s: any) => s.id === id);
+  const onFile = (id: string) => ['on_file', 'expiring'].includes(slot(id)?.status);
+  const r = profile.subReady || {};
+  const facts = {
+    uei: profile.uei || null, cage: profile.cage || null, naics: profile.naics || [], sizeStatus: profile.sizeStatus || null, certifications: profile.certifications || [],
+    sprsScore: rel.sprsScore ?? null, sprsDate: rel.sprsDate || null, cmmcTarget: rel.cmmcTarget || null, far52204_21: !!rel.far52204_21,
+    capabilityStatement: onFile('capability'), insurance: onFile('insurance'), samPrintout: onFile('sam_entity'),
+    accounting: r.accounting || null, auditReady: r.auditReady || null, timekeeping: r.timekeeping || null, invoicing: r.invoicing || null,
+    cyber7012: r.cyber7012 || null, insuranceLimits: r.insuranceLimits || null, quality: r.quality || null, differentiator: r.differentiator || null,
+  };
+  const checks = [
+    ['SAM.gov identifiers (UEI, CAGE, NAICS) in your profile', !!(facts.uei && facts.cage && facts.naics.length), 'profile'],
+    ['Capability statement on file', facts.capabilityStatement, 'docs'],
+    ['Accounting system ready for a government audit', facts.auditReady === 'yes', null],
+    ['Timekeeping that tracks hours by contract', !!facts.timekeeping, null],
+    ['Basic cyber safeguards (FAR 52.204-21)', facts.far52204_21, 'apex'],
+    ['SPRS score posted (needed for most defense work)', facts.sprsScore !== null && facts.sprsScore !== '', 'apex'],
+    ['Certificate of insurance on file', facts.insurance, 'docs'],
+    ['Written quality and invoicing process', !!facts.quality, null],
+  ].map(([name, ok, go]) => ({ name, ok: !!ok, go }));
+  return { facts, checks, score: Math.round(100 * checks.filter(c => c.ok).length / checks.length), saved: r };
+}
+
+export async function saveSubReady(db: Db, ws: string, who: string, b: any) {
+  const s = (v: any, n = 300) => typeof v === 'string' ? v.trim().slice(0, n) || null : null;
+  const r = { accounting: s(b.accounting), auditReady: ['yes', 'no', 'working'].includes(b.auditReady) ? b.auditReady : null, timekeeping: s(b.timekeeping), invoicing: s(b.invoicing),
+    cyber7012: ['yes', 'no', 'na', 'working'].includes(b.cyber7012) ? b.cyber7012 : null, insuranceLimits: s(b.insuranceLimits), quality: s(b.quality, 600), differentiator: s(b.differentiator, 600), at: new Date().toISOString() };
+  const [cur] = await db.select('capture_profiles', `select=data&workspace_id=eq.${ws}`);
+  await db.upsert('capture_profiles', { workspace_id: ws, data: { ...(cur?.data || {}), subReady: r }, updated_at: new Date().toISOString() }, 'workspace_id');
+  await db.audit(ws, 'profile', 'subcontractor readiness updated by ' + who);
+  return { ok: true };
+}
+
+export function outreachPrompt(profile: any, kind: 'bid' | 'notice' | 'prime', target: any, ready?: any) {
   return `Draft a short teaming email from the company to a prime contractor. Today is ${today()}.
 Voice: plain, direct, short sentences, like a busy founder writing it himself. No buzzwords, no flattery, no exclamation marks. Never use the phrase "I came across".
 Content: who we are in one line, the specific scope we would self-perform as a subcontractor, one or two relevant past performance points from the profile, our registrations (UEI, CAGE, NAICS, size status) if given, and a simple ask (a short call, or their small business liaison's contact). Under 170 words.
@@ -252,7 +290,7 @@ Never invent facts, contract numbers, people or certifications not in the profil
 ${kind === 'bid' ? 'This is about a specific solicitation the prime may bid on.' : kind === 'notice' ? 'This answers a subcontracting opportunity the prime posted on SBA SUBNet.' : 'This is a general introduction to a prime that wins work in our NAICS codes.'}
 TARGET (JSON): ${JSON.stringify(target)}
 PROFILE (JSON): ${JSON.stringify({ legalName: profile.legalName, dba: profile.dba, uei: profile.uei, cage: profile.cage, naics: profile.naics, sizeStatus: profile.sizeStatus, certifications: profile.certifications, capabilities: String(profile.capabilities || '').slice(0, 1500), pastPerformance: String(profile.pastPerformance || '').slice(0, 1500), contact: profile.contact })}
-Return JSON: {"to":"email if known from TARGET, else empty","subject":"","body":""}`;
+${ready ? `READINESS (JSON; facts primes look for in a subcontractor. Mention at most two that are true and relevant, in one plain sentence, e.g. audit-ready accounting, cyber safeguards or SPRS score, insurance. Skip anything null or false): ${JSON.stringify(ready)}\n` : ''}Return JSON: {"to":"email if known from TARGET, else empty","subject":"","body":""}`;
 }
 
 export async function teamingDraft(env: Env, db: Db, ws: string, kind: string, id: string) {
@@ -275,7 +313,8 @@ export async function teamingDraft(env: Env, db: Db, ws: string, kind: string, i
     target = { prime: p.name, contact: p.contact, email: p.contact_email, agencies: p.agencies, recentWork: (p.examples || []).map((x: any) => x.description), bids: p.linked_bids };
     table = 'teaming_primes';
   } else throw new HttpError(400, 'kind must be bid, notice or prime.');
-  const d = await claudeJSON<any>(env, env.CLAUDE_MODEL_FAST, outreachPrompt(profile, kind as any, target));
+  const ready = await readyToSub(db, ws).then(r => r.facts).catch(() => undefined);
+  const d = await claudeJSON<any>(env, env.CLAUDE_MODEL_FAST, outreachPrompt(profile, kind as any, target, ready));
   const draft = { to: emailOrNull(d.to) || emailOrNull(target.email) || '', subject: String(d.subject || '').slice(0, 200), body: String(d.body || '').replace(/I came across/gi, 'I saw').slice(0, 4000), at: new Date().toISOString() };
   if (table === 'opportunities') {
     const [o] = await db.select('opportunities', `select=sub&${f}`);

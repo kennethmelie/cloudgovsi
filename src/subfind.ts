@@ -194,7 +194,27 @@ export async function findSubs(env: Env, db: Db, ws: string, oppId: string, body
   return search;
 }
 
-const PARTNER_KEYS = ['availability', 'capacity_fte', 'available_from', 'labor', 'rates', 'clearance', 'notes', 'contact_email', 'website'];
+const PARTNER_KEYS = ['availability', 'capacity_fte', 'available_from', 'labor', 'rates', 'clearance', 'notes', 'contact_email', 'website', 'vetting'];
+/** What to check before teaming with a subcontractor. Answers: yes, no or unknown; cmmc and sprs are values. */
+export const VETTING = [
+  ['accounting', 'Accounting system ready for a government audit (job costing, timekeeping, allowable costs kept apart)'],
+  ['cyber', 'Meets the cyber rules for this work (FAR 52.204-21; DFARS 252.204-7012 when defense data is involved)'],
+  ['insurance', 'Certificate of insurance received'],
+  ['references', 'References checked, or past work together went well'],
+  ['communication', 'Answers quickly and plainly; raises problems early'],
+  ['ownership', 'Takes ownership and fixes problems without blame'],
+  ['processes', 'Written processes for quality, invoicing and reporting'],
+  ['nda', 'NDA signed'],
+] as const;
+function cleanVetting(v: any) {
+  const o: any = {}; if (!v || typeof v !== 'object') return o;
+  for (const [k] of VETTING) if (['yes', 'no', 'unknown'].includes(v[k])) o[k] = v[k];
+  if (['', 'None', 'Level 1', 'Level 2 (self)', 'Level 2 (C3PAO)', 'Level 3'].includes(v.cmmc)) o.cmmc = v.cmmc || null;
+  if (v.sprs !== undefined && v.sprs !== '' && v.sprs !== null) { const n = Math.round(Number(v.sprs)); if (Number.isFinite(n) && n >= -203 && n <= 110) o.sprs = n; }
+  if (typeof v.note === 'string') o.note = v.note.slice(0, 500) || null;
+  o.at = new Date().toISOString();
+  return o;
+}
 
 /** Adds a candidate to the bench, and to a bid's team when one is given. */
 export async function addToBench(db: Db, ws: string, b: any) {
@@ -222,6 +242,7 @@ export async function updatePartner(db: Db, ws: string, id: string, b: any) {
   for (const k of ['rates', 'clearance', 'notes', 'website', 'contact_email']) if (typeof p[k] === 'string') p[k] = p[k].slice(0, 2000) || null;
   if (p.contact_email && !/^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(p.contact_email)) throw new HttpError(400, 'That email address does not look right.');
   if (p.website && !/^https:\/\//.test(p.website)) throw new HttpError(400, 'Links must start with https://');
+  if (p.vetting !== undefined) p.vetting = cleanVetting(p.vetting);
   if (b.confirm) p.confirmed_at = new Date().toISOString();
   await db.update('sub_partners', `workspace_id=eq.${ws}&id=eq.${enc(id)}`, p);
   return { ok: true };
@@ -250,7 +271,7 @@ export async function benchState(db: Db, ws: string) {
     db.select('sub_partners', `select=*&workspace_id=eq.${ws}&order=name.asc&limit=500`),
     db.select('sub_assignments', `select=*&workspace_id=eq.${ws}&limit=2000`),
   ]);
-  return { partners, assignments };
+  return { partners, assignments, vetting: VETTING };
 }
 
 /** Re-reads every bench partner with a UEI from SAM.gov: registration, expiry, size, certifications, exclusions. */

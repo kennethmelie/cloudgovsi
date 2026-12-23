@@ -18,7 +18,7 @@ import { reviewAgreement } from './agreements';
 import { apexState, metricsRecord, awardReport, counselorBrief, deleteEngagement, logEngagement, markReported, saveRelationship, updateEngagement } from './apex';
 import { answerAndRedraft, approve, rebuild, campaignState, evaluate, planDay, recordSubmitted, reject, saveSettings, workQueue } from './campaign';
 import { buildAll, buildAllRunbooks, buildPlaybook, buildRunbook, firstWinState, runbookToTasks, setStep } from './firstwin';
-import { buildPrimes, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
+import { buildPrimes, readyToSub, saveSubReady, scanSubnet, scoreSubs, setTeaming, teamingDraft } from './sub';
 import { deleteDoc, downloadDoc, uploadDoc } from './docs';
 import { docx, xlsx } from './export';
 import { createKey, workspaceForKey } from './keys';
@@ -192,6 +192,8 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST subscore': return json(await scoreSubs(env, db, ws, Array.isArray(body.ids) ? body.ids.map(String).slice(0, 100) : undefined));
     case 'POST subnet': return json(await scanSubnet(env, db, ws, Math.min(12, Math.max(1, Number(body.pages) || 12))));
     case 'POST primes': return json(await buildPrimes(env, db, ws));
+    case 'GET subready': return json(await readyToSub(db, ws));
+    case 'PUT subready': return json(await saveSubReady(db, ws, me.email, body || {}));
     case 'POST teaming': return json(await teamingDraft(env, db, ws, String(body.kind || ''), String(body.id || '')));
     case 'PATCH teaming': return json(await setTeaming(db, ws, String(body.kind || ''), id, body));
     case 'POST subfind': return json(await findSubs(env, db, ws, id, body || {}));

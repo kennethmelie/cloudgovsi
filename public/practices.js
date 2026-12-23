@@ -25,6 +25,15 @@ const STAGES = [
     ['Keep SAM.gov current', 'Renew every year. A lapsed registration means you cannot be awarded.', 'apex', 'Readiness on APEX tab'],
     ['Deliver well on the first award', 'A good CPARS rating opens the next door.', null, null],
   ]],
+  ['Subcontracting and teaming', [
+    ['Choose partners you can trust', 'Look for honesty, quick plain communication, people who fix problems instead of blaming, and real business systems. Check references before you name a partner on a bid.', 'subbench', 'Sub availability (vetting)'],
+    ['Show primes you are ready', 'Primes pick subs who can pass an audit and protect data: accounting that tracks costs by contract, cyber safeguards, an SPRS score, insurance.', 'subcontract', 'Subcontractor → Ready to sub'],
+    ['Know which arrangement you are in', 'A teaming agreement comes before award; a subcontract comes after. Joint ventures, GSA team arrangements and mentor-protégé deals each work differently.', 'subcontract', 'Agreement review'],
+    ['List the flow-down clauses', 'Mandatory clauses do not pass to a sub by themselves; the prime must write them into the subcontract. Each side should know which ones apply.', 'subcontract', 'Agreement review'],
+    ['Refuse vague catch-alls', 'Do not sign "the sub takes on all of the prime\'s obligations". Ask to see the prime contract, or ask for the exact clauses.', 'subcontract', 'Agreement review'],
+    ['Cover everything in writing', 'Scope, price, payment, notices, delays, suspensions, termination, changes, disputes, labor, ethics and IP. The sub\'s notice deadlines should be shorter than the prime\'s.', 'subcontract', 'Agreement review'],
+    ['Plan for disputes and terminations', 'A sub cannot sue the government, so agree how the prime will carry a sub\'s claim and keep paying. A sub should be terminated for convenience only when the government ends the prime contract.', 'subcontract', 'Agreement review'],
+  ]],
 ];
 const CHECK = [
   'Due date and time confirmed (time zone too)',
@@ -49,6 +58,7 @@ const key = id => `cgs-bp-${id}`;
 const load = id => { try { return JSON.parse(localStorage.getItem(key(id)) || '[]'); } catch { return []; } };
 const save = (id, v) => { try { localStorage.setItem(key(id), JSON.stringify(v)); } catch {} };
 const U = { opp: '' };
+const subTab = t => { window.CGS_SUBTAB = t; };
 const today = () => new Date().toLocaleDateString('en-CA');
 const open = () => Object.values(S.opps || {}).filter(o => !o.due || o.due >= today()).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
 
@@ -67,6 +77,7 @@ function view() {
 }
 async function click(e) {
   const t = e.target;
+  const g = t.closest?.('[data-go="subcontract"]'); if (g) subTab(/Ready to sub/.test(g.textContent) ? 'ready' : 'agree');
   if (t.dataset?.bp != null && S.opps?.[U.opp]) { const v = new Set(load(U.opp)); const i = +t.dataset.bp; t.checked ? v.add(i) : v.delete(i); save(U.opp, [...v]); view(); return true; }
   if (t.id === 'bpReset' && U.opp) { save(U.opp, []); view(); return true; }
   return false;

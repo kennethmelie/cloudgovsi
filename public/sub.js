@@ -5,7 +5,7 @@ const enc = encodeURIComponent;
 const money = n => n ? '$' + Math.round(Number(n)).toLocaleString('en-US') : '—';
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const U = { tab: 'bids', draft: null, open: '', review: null, rerr: '' };
+const U = { tab: 'bids', draft: null, open: '', review: null, rerr: '', ready: null, rmsg: '' };
 try { U.tab = localStorage.getItem('cgsi-subtab') || 'bids'; } catch (e) {}
 const STATUS = { new: ['New', '#579bfc'], contacted: ['Contacted', '#fdab3d'], teaming: ['Teaming', '#00c875'], pass: ['Pass', '#c4c4c4'] };
 const pc = p => p == null ? 'var(--mute)' : p >= 60 ? 'var(--green)' : p >= 35 ? 'var(--orange)' : 'var(--red)';
@@ -72,15 +72,60 @@ function agree() {
     ${(R.questions || []).length ? `<p><b>Ask before signing:</b></p><ol>${R.questions.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}</div>` : ''}`;
 }
 
+// Ready to sub: what a prime checks before adding you to its team, with what you can show today.
+function ready() {
+  if (!U.ready) { C.api('subready').then(r => { U.ready = r; render(); }).catch(e => { U.ready = { err: e.message }; render(); }); return '<div class="empty">Loading…</div>'; }
+  if (U.ready.err) return `<div class="banner">${esc(U.ready.err)}</div>`;
+  const R = U.ready, f = R.facts || {}, v = R.saved || {};
+  const sel = (id, val, opts) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${(val || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const lab = (t, inner) => `<label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">${t}${inner}</label>`;
+  return `<p class="muted">Primes pick subs they trust to pass an audit, protect data and deliver. Show them you are ready before they ask. Teaming email drafts use these facts.</p>
+  <div class="apx-grid" style="align-items:start">
+    <div class="cgcard"><h4>Readiness <small class="muted">${R.score}% of what primes check</small></h4>
+      <ul class="fwul" style="list-style:none;padding-left:0">${(R.checks || []).map(c => `<li style="margin:6px 0"><b style="color:${c.ok ? 'var(--green)' : 'var(--orange)'}">${c.ok ? '✓' : '○'}</b> ${esc(c.name)}${!c.ok && c.go ? ` <button class="ghost" data-go="${esc(c.go)}" style="padding:0 6px;font-size:12px">Fix</button>` : ''}</li>`).join('')}</ul>
+      <p class="muted" style="font-size:12px">SPRS score, CMMC target and FAR 52.204-21 come from the APEX Accelerator tab. Capability statement and insurance come from the document vault.</p>
+      <div class="bar"><button class="ghost" id="rdCopy">Copy readiness summary</button><span class="muted">${esc(U.rmsg)}</span></div></div>
+    <div class="cgcard"><h4>Your systems</h4><div style="display:grid;gap:8px">
+      ${lab('Accounting system', `<input id="rdAcct" value="${esc(v.accounting || '')}" placeholder="e.g. QuickBooks Online with job costing">`)}
+      ${lab('Ready for a government audit (costs tracked by contract, unallowable costs kept apart)', sel('rdAudit', v.auditReady, [['', 'Not answered'], ['yes', 'Yes'], ['working', 'Working on it'], ['no', 'No']]))}
+      ${lab('Timekeeping', `<input id="rdTime" value="${esc(v.timekeeping || '')}" placeholder="e.g. daily timesheets by contract and labor category">`)}
+      ${lab('Invoicing', `<input id="rdInv" value="${esc(v.invoicing || '')}" placeholder="e.g. monthly invoices with hours backup, within 5 days of month end">`)}
+      ${lab('Defense data safeguards (DFARS 252.204-7012)', sel('rdCyber', v.cyber7012, [['', 'Not answered'], ['yes', 'In place'], ['working', 'Working on it'], ['no', 'No'], ['na', 'Not doing defense work']]))}
+      ${lab('Insurance limits', `<input id="rdIns" value="${esc(v.insuranceLimits || '')}" placeholder="e.g. $1M general liability, $1M professional/cyber">`)}
+      ${lab('Quality and reporting process', `<textarea id="rdQual" rows="2" placeholder="e.g. weekly status report, code review before every release">${esc(v.quality || '')}</textarea>`)}
+      ${lab('Why a prime should pick you', `<textarea id="rdDiff" rows="2" placeholder="One or two plain sentences">${esc(v.differentiator || '')}</textarea>`)}
+      <div class="bar"><button class="pri" id="rdSave">Save</button></div></div></div>
+  </div>`;
+}
+function readyText() {
+  const R = U.ready || {}, f = R.facts || {};
+  const L = [];
+  if (f.uei) L.push(`UEI ${f.uei}${f.cage ? ', CAGE ' + f.cage : ''}`);
+  if ((f.naics || []).length) L.push('NAICS ' + f.naics.join(', '));
+  if (f.sizeStatus) L.push(f.sizeStatus);
+  if (f.auditReady === 'yes') L.push(`Accounting ready for a government audit${f.accounting ? ' (' + f.accounting + ')' : ''}`);
+  if (f.timekeeping) L.push('Timekeeping: ' + f.timekeeping);
+  if (f.invoicing) L.push('Invoicing: ' + f.invoicing);
+  if (f.far52204_21) L.push('Basic cyber safeguards in place (FAR 52.204-21)');
+  if (f.sprsScore !== null && f.sprsScore !== undefined && f.sprsScore !== '') L.push(`SPRS score ${f.sprsScore}${f.sprsDate ? ' (posted ' + f.sprsDate + ')' : ''}`);
+  if (f.cmmcTarget) L.push('CMMC: ' + f.cmmcTarget);
+  if (f.cyber7012 === 'yes') L.push('DFARS 252.204-7012 safeguards in place');
+  if (f.insuranceLimits) L.push('Insurance: ' + f.insuranceLimits);
+  if (f.quality) L.push('Quality: ' + f.quality);
+  if (f.differentiator) L.push(f.differentiator);
+  return L.map(x => '- ' + x).join('\n');
+}
+
 function render() {
   const nb = Object.values(S.opps).filter(o => (o.sub || {}).pwin >= 35 && !['submitted', 'won', 'lost'].includes(o.stage)).length;
   const nn = (S.subNotices || []).filter(n => (n.sub_pwin ?? 0) >= 35 && (!n.closes || n.closes >= today())).length;
   const ct = $('#ctSub'); if (ct) ct.textContent = (nb + nn) || '';
   const el = $('#subcontract'); if (!el || S.view !== 'subcontract') return;
-  const T = [['bids', "Bids we can't win as prime", nb], ['notices', 'Subcontracting notices', nn], ['primes', 'Primes to team with', (S.primes || []).length], ['agree', 'Agreement review', 0]];
+  if (window.CGS_SUBTAB) { U.tab = window.CGS_SUBTAB; window.CGS_SUBTAB = ''; U.open = ''; U.draft = null; }
+  const T = [['bids', "Bids we can't win as prime", nb], ['notices', 'Subcontracting notices', nn], ['primes', 'Primes to team with', (S.primes || []).length], ['agree', 'Agreement review', 0], ['ready', 'Ready to sub', 0]];
   el.innerHTML = `<div class="stabs" role="tablist">${T.map(([k, l, n]) => `<button class="stab ${U.tab === k ? 'on' : ''}" role="tab" aria-selected="${U.tab === k}" data-stab="${k}">${l}<em>${n || ''}</em></button>`).join('')}</div>
     <div class="banner ok" style="margin-bottom:14px">Prime scores stay prime-only. This tab is the other side: work you could win on someone else's team. Nothing is sent to a prime without you.</div>
-    ${U.tab === 'notices' ? notices() : U.tab === 'primes' ? primes() : U.tab === 'agree' ? agree() : bids()}`;
+    ${U.tab === 'notices' ? notices() : U.tab === 'primes' ? primes() : U.tab === 'agree' ? agree() : U.tab === 'ready' ? ready() : bids()}`;
 }
 
 async function click(e) {
@@ -101,6 +146,8 @@ async function click(e) {
     case 'tCopy': try { await navigator.clipboard.writeText(`Subject: ${$('#tSub').value}\n\n${$('#tBody').value}`); $('#tMsg').textContent = 'Copied.'; } catch (x) { $('#tBody').select(); $('#tMsg').textContent = 'Press Ctrl+C to copy.'; } return true;
     case 'tMail': e.preventDefault(); location.href = 'mailto:' + enc($('#tTo').value.trim()) + '?subject=' + enc($('#tSub').value) + '&body=' + enc($('#tBody').value); return true;
     case 'agRun': { const text = $('#agText').value; if (text.trim().length < 400) { U.rerr = 'Paste the full agreement text first.'; render(); return true; } U.rerr = ''; t.disabled = true; t.textContent = 'Reviewing…'; try { U.review = await C.api('agreement', 'POST', { text, role: $('#agRole').value }); } catch (err) { U.rerr = err.message; } render(); return true; }
+    case 'rdSave': C.busy(t, 'Saving…', async () => { try { await C.api('subready', 'PUT', { accounting: $('#rdAcct').value, auditReady: $('#rdAudit').value, timekeeping: $('#rdTime').value, invoicing: $('#rdInv').value, cyber7012: $('#rdCyber').value, insuranceLimits: $('#rdIns').value, quality: $('#rdQual').value, differentiator: $('#rdDiff').value }); U.ready = await C.api('subready'); U.rmsg = 'Saved.'; } catch (err) { U.rmsg = err.message; } render(); }); return true;
+    case 'rdCopy': { const txt = readyText(); try { await navigator.clipboard.writeText(txt); U.rmsg = 'Copied.'; } catch (x) { U.rmsg = txt; } render(); return true; }
     case 'tClose': U.open = ''; U.draft = null; render(); return true;
   }
   return false;

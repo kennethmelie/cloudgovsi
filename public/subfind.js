@@ -11,7 +11,7 @@ const AVAIL = { available: ['Available', 'var(--green)'], limited: ['Limited', '
 const realSA = o => { const s = String(o.set_aside || '').trim(); return s && !/^(none|n\/a)$|no set[- ]?aside/i.test(s) ? s : ''; };
 const ACTIVE = ['contacted', 'interested', 'nda', 'teaming_agreement', 'committed'];
 const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','PR','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
-const U = { opp: '', bench: null, msg: '', err: '', busy: false };
+const U = { opp: '', bench: null, msg: '', err: '', busy: false, vet: '' };
 const samLink = r => r.uei ? 'https://sam.gov/entity/' + enc(r.uei) + '/coreData' : 'https://sam.gov/search/?index=ei&sfm%5BsimpleSearch%5D%5BkeywordTags%5D%5B0%5D%5Bvalue%5D=' + enc(r.name);
 const pc = p => p >= 70 ? 'var(--green)' : p >= 45 ? 'var(--orange)' : 'var(--red)';
 const bar = p => `<div class="pw"><span><i style="width:${p}%;background:${pc(p)}"></i></span><b>${p}</b></div>`;
@@ -117,7 +117,7 @@ function viewBench() {
   h += `<h3 class="sec">Bench <small class="muted">${partners.length} subcontractor${partners.length === 1 ? '' : 's'}</small></h3>
   <div class="bar"><button class="ghost" id="sbCheck">Re-check all in SAM.gov</button><span class="muted">Ask each sub to confirm availability every 30 days. Rows not confirmed in 30 days are marked.</span></div>`;
   if (!partners.length) h += '<div class="empty">No subcontractors yet. Use Find subcontractors to add some.</div>';
-  else h += `<div class="scroll"><table class="stack"><thead><tr><th>Subcontractor</th><th>SAM.gov</th><th>Availability</th><th class="num">Capacity FTE</th><th class="num">Committed</th><th>From</th><th>Labor categories</th><th>Conflicts</th><th></th></tr></thead><tbody>${partners.map(x => {
+  else h += `<div class="scroll"><table class="stack"><thead><tr><th>Subcontractor</th><th>SAM.gov</th><th>Availability</th><th class="num">Capacity FTE</th><th class="num">Committed</th><th>From</th><th>Labor categories</th><th>Conflicts</th><th>Vetting</th><th></th></tr></thead><tbody>${partners.map(x => {
     const com = committed(x.id), ex = exclusiveOn(x.id), cap = Number(x.capacity_fte);
     const conflicts = [x.excluded ? 'Active exclusion in SAM.gov' : '', ex.length > 1 ? `Exclusive on ${ex.length} bids` : '', ex.length && live.filter(a => a.partner_id === x.id).length > ex.length ? 'Exclusive on one bid, teamed on another' : '', x.capacity_fte != null && com > cap ? `Asked for ${com} FTE, has ${cap}` : '', x.sam_expires && x.sam_expires < soon ? 'SAM.gov expires ' + x.sam_expires : ''].filter(Boolean);
     return `<tr data-p="${esc(x.id)}"><td data-l="Subcontractor" class="nm"><a href="${esc(samLink(x))}" target="_blank" rel="noopener">${esc(x.name)}</a><small>${esc(x.uei || '')}${x.state ? ' · ' + esc(x.state) : ''} ${chips(x.socio)}</small></td>
@@ -128,9 +128,28 @@ function viewBench() {
       <td data-l="From"><input class="pFrom" type="date" value="${esc(x.available_from || '')}"></td>
       <td data-l="Labor"><input class="pLabor" value="${esc((x.labor || []).join(', '))}" placeholder="Developer II, PM"></td>
       <td data-l="Conflicts">${conflicts.length ? `<span style="color:var(--red)">${conflicts.map(esc).join('<br>')}</span>` : '<span class="muted">None</span>'}</td>
-      <td><button class="ghost pSave">Save</button> <button class="ghost pConfirm">Confirmed today</button> <button class="ghost pAsk">Ask</button> <button class="ghost pDel">Remove</button></td></tr>`;
+      <td data-l="Vetting">${vetBadge(x)} <button class="ghost pVet" style="padding:0 6px;font-size:12px">${U.vet === x.id ? 'Close' : 'Vet'}</button></td>
+      <td><button class="ghost pSave">Save</button> <button class="ghost pConfirm">Confirmed today</button> <button class="ghost pAsk">Ask</button> <button class="ghost pDel">Remove</button></td></tr>${U.vet === x.id ? vetRow(x) : ''}`;
   }).join('')}</tbody></table></div>`;
   el.innerHTML = h;
+}
+
+// Partner vetting: what to know about a sub before you put your name on a bid with them.
+const VET_ANS = [['unknown', 'Not checked'], ['yes', 'Yes'], ['no', 'No']];
+const vetList = () => (U.bench && U.bench.vetting) || [];
+function vetBadge(x) {
+  const v = x.vetting || {}; const L = vetList(); const yes = L.filter(([k]) => v[k] === 'yes').length, no = L.filter(([k]) => v[k] === 'no').length;
+  if (!L.length) return '';
+  return `<b style="color:${no ? 'var(--red)' : yes === L.length ? 'var(--green)' : 'var(--mute)'}">${yes} of ${L.length}</b>${no ? `<br><small style="color:var(--red)">${no} concern${no > 1 ? 's' : ''}</small>` : ''}`;
+}
+function vetRow(x) {
+  const v = x.vetting || {};
+  return `<tr class="vrow" data-vp="${esc(x.id)}"><td colspan="10"><div class="fld"><h4>Vetting ${esc(x.name)} <small class="muted">${v.at ? 'last updated ' + esc(String(v.at).slice(0, 10)) : 'check these before you name them on a bid'}</small></h4>
+    <div class="apx-grid">${vetList().map(([k, label]) => `<label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">${esc(label)}<select data-vk="${esc(k)}">${VET_ANS.map(([a, l]) => `<option value="${a}" ${(v[k] || 'unknown') === a ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}
+      <label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">CMMC level<select data-vk="cmmc">${['', 'None', 'Level 1', 'Level 2 (self)', 'Level 2 (C3PAO)', 'Level 3'].map(c => `<option value="${c}" ${(v.cmmc || '') === c ? 'selected' : ''}>${c || 'Not known'}</option>`).join('')}</select></label>
+      <label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">SPRS score (−203 to 110)<input data-vk="sprs" type="number" min="-203" max="110" value="${esc(v.sprs ?? '')}"></label></div>
+    <label style="display:grid;gap:4px;font-size:13px;color:var(--mute);margin-top:8px">Notes<input data-vk="note" value="${esc(v.note || '')}" placeholder="Who you spoke to, what they showed you"></label>
+    <div class="bar"><button class="pri vSave">Save vetting</button><span class="muted">Ask for proof: an accounting system letter or audit report, the SPRS screenshot, an insurance certificate, two references.</span></div></div></td></tr>`;
 }
 
 function askText(x) {
@@ -156,7 +175,10 @@ async function click(e) {
   if (row && t.classList.contains('aDel')) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Click again'; return true; } act(() => C.api('assign/' + enc(row.dataset.a) + '?opp=' + enc(U.opp), 'DELETE'), 'Removed from this team.'); return true; }
   if (t.id === 'sbAdd') { act(() => C.api('assign', 'POST', { partner_id: $('#sbAddP').value, opportunity_id: U.opp, status: 'identified' }), 'Added to this team.'); return true; }
   if (t.id === 'sbCheck') { C.busy(t, 'Checking SAM.gov…', () => act(async () => { const r = await C.api('benchcheck', 'POST', {}); U.msg = `Checked ${r.checked} in SAM.gov.${r.excluded.length ? ' Active exclusion: ' + r.excluded.join(', ') + '.' : ''}`; })); return true; }
+  const vrow = t.closest('tr[data-vp]');
+  if (vrow && t.classList.contains('vSave')) { const o = {}; vrow.querySelectorAll('[data-vk]').forEach(i => { o[i.dataset.vk] = i.value; }); C.busy(t, 'Saving…', () => act(() => C.api('bench/' + enc(vrow.dataset.vp), 'PATCH', { vetting: o }), 'Vetting saved.')); return true; }
   const prow = t.closest('tr[data-p]');
+  if (prow && t.classList.contains('pVet')) { U.vet = U.vet === prow.dataset.p ? '' : prow.dataset.p; render(); return true; }
   if (prow && (t.classList.contains('pSave') || t.classList.contains('pConfirm'))) { const q = s => prow.querySelector(s); act(() => C.api('bench/' + enc(prow.dataset.p), 'PATCH', { availability: q('.pAvail').value, capacity_fte: q('.pCap').value, available_from: q('.pFrom').value, labor: q('.pLabor').value, confirm: t.classList.contains('pConfirm') }), 'Saved.'); return true; }
   if (prow && t.classList.contains('pDel')) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Click again to remove'; return true; } act(() => C.api('bench/' + enc(prow.dataset.p), 'DELETE'), 'Removed from the bench and from every team.'); return true; }
   if (prow && t.classList.contains('pAsk')) { const x = U.bench.partners.find(p => p.id === prow.dataset.p); try { await navigator.clipboard.writeText(askText(x)); t.textContent = 'Copied'; } catch (er) { U.msg = askText(x); render(); } return true; }
