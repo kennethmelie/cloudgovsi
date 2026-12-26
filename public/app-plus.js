@@ -116,9 +116,32 @@ function afterSubmit(o) {
   const sev = { high: 'var(--red)', medium: 'var(--orange)', low: '#676879' };
   let h = `<h3 class="sec">Review and export</h3><div class="bar"><button class="pri" id="runReview">${rv.at ? 'Re-run' : 'Run'} evaluator review</button><button class="ghost" id="expDocx">Download Word response</button><button class="ghost" id="expXlsx">Download compliance matrix (Excel)</button><span id="revMsg" class="muted"></span></div>`;
   if (rv.at) h += `<div class="panel"><h4>Risk ${esc(rv.riskScore)} / 100 <small>${esc(new Date(rv.at).toLocaleString())}</small></h4><p>${esc(rv.verdict || '')}</p>${(rv.factors || []).length ? `<div class="scroll"><table class="stack"><thead><tr><th>Factor</th><th>Rating</th><th>Strengths an evaluator can document</th><th>To raise it</th></tr></thead><tbody>${rv.factors.map(f => `<tr><td data-l="Factor" class="nm">${esc(f.factor)}${(f.weaknesses || []).length ? `<small>Weak: ${f.weaknesses.map(esc).join('; ')}</small>` : ''}</td><td data-l="Rating"><span class="tag" style="background:${({ Outstanding: '#037f4c', Good: 'var(--green)', Acceptable: 'var(--orange)', Marginal: 'var(--red)', Unacceptable: 'var(--red)' })[f.rating] || '#676879'}">${esc(f.rating)}</span></td><td data-l="Strengths">${(f.strengths || []).map(x => esc(x.text || x)).join('<br>') || '—'}</td><td data-l="To raise">${esc(f.toRaise || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}${(rv.framing || []).length ? `<p><b>Framing that costs points:</b></p>${rv.framing.map(f => `<div class="req"><div>${esc(f.mistake)}<small>Fix: ${esc(f.fix)}${f.fieldId ? ' · field ' + esc(f.fieldId) : ''}</small></div></div>`).join('')}` : ''}${(rv.findings || []).map(f => `<div class="req"><div><span class="tag" style="background:${sev[f.severity] || '#676879'}">${esc(f.severity)}</span> ${esc(f.issue)}<small>Fix: ${esc(f.fix)}${f.fieldId ? ' · field ' + esc(f.fieldId) : ''}</small></div></div>`).join('')}${(rv.missingRequirements || []).length ? `<p><b>Not yet answered:</b></p><ul>${rv.missingRequirements.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+  h += redTeamPanel(d.red_team);
   $('#submit').insertAdjacentHTML('afterbegin', '');
   const final = [...$('#submit').querySelectorAll('.fld')].pop();
   final ? final.insertAdjacentHTML('beforebegin', h) : $('#submit').insertAdjacentHTML('beforeend', h);
+}
+
+/* ---------------- red team: four evaluators at once, then a chair merges them ---------------- */
+const RT_ROLE = { technical: 'Technical', contracting: 'Contracting officer', price: 'Price analyst', pastperf: 'Past performance & risk' };
+const RT_COLOR = { Outstanding: 'var(--green)', Good: 'var(--green)', Acceptable: 'var(--orange)', Marginal: 'var(--red)', Unacceptable: 'var(--red)' };
+const RT_SEV = { deficiency: ['Deficiency', 'var(--red)'], high: ['High', 'var(--red)'], medium: ['Medium', 'var(--orange)'], low: ['Low', '#676879'] };
+function redTeamPanel(rt) {
+  let h = `<div class="panel" id="rtPanel"><h4>Red team review <small>four evaluators score your draft at the same time, then a chair merges them · 5 AI actions · Pro and Agency</small></h4>
+    <div class="bar"><button class="pri" id="runRedTeam">${rt && rt.at ? 'Re-run red team' : 'Run red team'}</button><span id="rtMsg" class="muted"></span></div>`;
+  if (!rt || !rt.at) return h + `<p class="muted">A technical evaluator, the contracting officer, a price analyst and a past performance evaluator each review the draft on their own, like a real evaluation board. You get one ranked list of fixes, who raised each one, and where they disagree.</p></div>`;
+  const pct = n => n == null ? '' : esc(n) + '%';
+  h += `<div class="apx-grid" style="margin:8px 0"><div><b style="font-size:22px;color:${RT_COLOR[rt.consensus] || 'inherit'}">${esc(rt.consensus || '—')}</b><br><small class="muted">board consensus</small></div>
+    <div><b style="font-size:22px">${pct(rt.winChance)}</b><br><small class="muted">chance to win as written</small></div>
+    <div style="min-width:0"><small class="muted">${esc(new Date(rt.at).toLocaleString())}</small><br>${esc(rt.outcome || '')}</div></div>
+    <p>${esc(rt.verdict || '')}</p>`;
+  h += `<div class="apx-grid">${(rt.seats || []).map(x => x.error ? `<div class="cgcard"><h4>${esc(RT_ROLE[x.role] || x.name)}</h4><p class="muted">${esc(x.error)}</p></div>` :
+    `<div class="cgcard" style="min-width:0"><h4>${esc(RT_ROLE[x.role] || x.name)} <b style="color:${RT_COLOR[x.rating] || 'inherit'}">${esc(x.rating || '')}</b> <small class="muted">${pct(x.score)}</small></h4><p class="muted" style="font-size:13px">${esc(x.summary || '')}</p>
+      ${(x.deficiencies || []).length ? `<p style="margin:4px 0;color:var(--red);font-size:13px"><b>${x.deficiencies.length} deficienc${x.deficiencies.length > 1 ? 'ies' : 'y'}</b></p>` : ''}
+      ${(x.questions || []).length ? `<details><summary style="font-size:13px">Questions they would ask (${x.questions.length})</summary><ul class="fwul" style="font-size:13px">${x.questions.map(q => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}</div>`).join('')}</div>`;
+  if ((rt.fixes || []).length) h += `<h5 style="margin:12px 0 4px">Fixes, most important first</h5><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Severity</th><th>Fix</th><th>Field</th><th>Raised by</th></tr></thead><tbody>${rt.fixes.map((f, i) => { const sv = RT_SEV[f.severity] || [f.severity, 'inherit']; return `<tr><td data-l="#">${i + 1}</td><td data-l="Severity"><b style="color:${sv[1]}">${esc(sv[0])}</b></td><td data-l="Fix">${esc(f.fix)}</td><td data-l="Field">${esc(f.fieldId || '')}</td><td data-l="Raised by">${esc((f.raisedBy || []).map(r => RT_ROLE[r] || r).join(', '))}</td></tr>`; }).join('')}</tbody></table></div>`;
+  if ((rt.disagreements || []).length) h += `<h5 style="margin:12px 0 4px">Where they disagree</h5><ul class="fwul">${rt.disagreements.map(x => `<li><b>${esc(x.topic)}:</b> ${esc(x.views)}</li>`).join('')}</ul>`;
+  return h + `<p class="muted" style="font-size:12px">The evaluators judge only what the draft says. Fix the draft fields above, then re-run.</p></div>`;
 }
 
 /* ---------------- calendar & tasks ---------------- */
@@ -238,6 +261,7 @@ async function click(e) {
     case 'runBrief': if (o) { msg('Writing the briefing…'); run(t, 'Writing…', () => C.api('brief/' + enc(o.id), 'POST')); } return true;
     case 'briefDocx': if (o) download('export/' + enc(o.id) + '?format=brief', 'briefing.docx').catch(err => C.note(err.message)); return true;
     case 'runWin': if (o) { $('#winMsg').textContent = 'Claude is shredding the instructions and criteria and building the themes…'; run(t, 'Building…', () => C.api('winplan/' + enc(o.id), 'POST')); } return true;
+    case 'runRedTeam': if (o) { $('#rtMsg').textContent = 'Four evaluators are reviewing your draft at once, then the chair merges them. This takes one to two minutes…'; run(t, 'Red team at work…', () => C.api('redteam/' + enc(o.id), 'POST')); } return true;
     case 'runReview': if (o) { $('#revMsg').textContent = 'Claude is scoring it factor by factor like an evaluation board…'; run(t, 'Reviewing…', () => C.api('review/' + enc(o.id), 'POST')); } return true;
     case 'expDocx': if (o) download('export/' + enc(o.id) + '?format=docx', 'response.docx').catch(err => { $('#revMsg').textContent = err.message; }); return true;
     case 'expXlsx': if (o) download('export/' + enc(o.id) + '?format=xlsx', 'compliance-matrix.xlsx').catch(err => { $('#revMsg').textContent = err.message; }); return true;

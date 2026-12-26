@@ -8,6 +8,7 @@ import { daily } from './daily';
 import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
 import { collectGarbage } from './gc';
+import { redTeam } from './redteam';
 import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, getSecret, secretInfo, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
@@ -193,6 +194,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'POST plan': return json(await capturePlan(env, db, ws, id, me.email));
     case 'POST brief': { await briefing(env, db, ws, id); return json({ ok: true }); }
     case 'POST review': return json(await riskReview(env, db, ws, id));
+    case 'POST redteam': return json(await redTeam(env, db, ws, id));
     case 'POST agreement': return json(await reviewAgreement(env, db, ws, body));
     case 'POST winplan': return json(await buildWinPlan(env, db, ws, id));
     case 'POST market': return json(await marketIntel(env, db, ws, id));
@@ -203,7 +205,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     case 'GET bidwork': {
       const [[rq], [dr]] = await Promise.all([
         db.select('requirements', `select=opportunity_id,overview,tabs,extracted_at&${f}&opportunity_id=eq.${enc(id)}`),
-        db.select('drafts', `select=opportunity_id,fields,answers,drafted_at,packaged_at,review,win_plan&${f}&opportunity_id=eq.${enc(id)}`),
+        db.select('drafts', `select=opportunity_id,fields,answers,drafted_at,packaged_at,review,win_plan,red_team&${f}&opportunity_id=eq.${enc(id)}`),
       ]);
       return json({ requirements: rq || null, draft: dr || null });
     }
