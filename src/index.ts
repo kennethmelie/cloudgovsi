@@ -211,7 +211,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       ]);
       return json({ requirements: rq || null, draft: dr || null });
     }
-    case 'GET maintenance': return json({ last: await lastMaintenance(db, ws), capability: await capabilityScout(db, ws) });
+    case 'GET maintenance': return json({ last: await lastMaintenance(env, ws), capability: await capabilityScout(db, ws) });
     case 'POST maintenance': return json(await runMaintenance(env, db, ws, { fix: true }));
     case 'GET subready': return json(await readyToSub(db, ws));
     case 'PUT subready': return json(await saveSubReady(db, ws, me.email, body || {}));

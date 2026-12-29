@@ -53,7 +53,7 @@ export async function runMaintenance(env: Env, db: Db, ws: string, opts: { fix?:
     db.select('scan_runs', `select=source,status,found,note,started_at&workspace_id=eq.${ws}&started_at=gte.${iso(now - 3 * DAY)}&order=started_at.desc&limit=60`),
     db.select('watch_pages', `select=*&workspace_id=eq.${ws}&limit=100`),
     db.select('opportunities', `select=id,title,due,stage&workspace_id=eq.${ws}&stage=in.(qualify,write,ready)&limit=500`),
-    db.select('truncation_events', `select=where_,original,kept&at=gte.${iso(now - DAY)}&limit=500`).catch(() => []),
+    new Db(env, 'service').select('truncation_events', `select=where_,original,kept&at=gte.${iso(now - DAY)}&limit=500`).catch(() => []),
   ]) as any;
 
   // 1. Bid sources: the latest run of each.
@@ -135,12 +135,13 @@ export async function runMaintenance(env: Env, db: Db, ws: string, opts: { fix?:
 
   const status = checks.some(c => c.status === 'fail') ? 'fail' : checks.some(c => c.status === 'warn') ? 'warn' : 'ok';
   const row = { workspace_id: ws, status, checks, fixed, at: iso(Date.now()) };
-  await db.insert('maintenance_runs', row).catch((e: any) => console.error('maintenance save', e));
+  // Maintenance records are server-only tables; the workspace filter is explicit.
+  await new Db(env, 'service').insert('maintenance_runs', row).catch((e: any) => console.error('maintenance save', e));
   await db.audit(ws, 'maintenance', `${status}: ${checks.filter(c => c.status !== 'ok').length} to look at, ${fixed.length} fixed`).catch(() => {});
   return row;
 }
 
-export async function lastMaintenance(db: Db, ws: string) {
-  const [r] = await db.select('maintenance_runs', `select=at,status,checks,fixed&workspace_id=eq.${ws}&order=at.desc&limit=1`);
+export async function lastMaintenance(env: Env, ws: string) {
+  const [r] = await new Db(env, 'service').select('maintenance_runs', `select=at,status,checks,fixed&workspace_id=eq.${ws}&order=at.desc&limit=1`);
   return r || null;
 }
