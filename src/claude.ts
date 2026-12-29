@@ -4,7 +4,7 @@ import { record } from './guard';
 /** Calls the Claude Messages API and returns the reply parsed as JSON. */
 export type PdfDoc = { name: string; data: string };
 
-export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: string, maxTokens = 8000, docs: PdfDoc[] = []): Promise<T> {
+export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: string, maxTokens = 16000, docs: PdfDoc[] = []): Promise<T> {
   try { return await claudeOnce<T>(env, model, prompt, maxTokens, docs); }
   catch (e: any) {
     // A long answer can be cut off or malformed. Ask once more for the same JSON, kept shorter, with more room.

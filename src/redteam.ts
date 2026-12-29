@@ -77,13 +77,13 @@ OFFEROR FACTS ON FILE (for eligibility checks only): ${JSON.stringify({ sizeStat
 DRAFT: ${fit('redteam', d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value || '').slice(0, 30000), needsInput: f.needsInput })), 180000)}`;
 
   // The four seats run at the same time; one failing does not stop the others.
-  const settled = await Promise.allSettled(SEATS.map(s => claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP, seatPrompt(s, ctx), 6000)));
+  const settled = await Promise.allSettled(SEATS.map(s => claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP, seatPrompt(s, ctx), 12000)));
   const seats = SEATS.map((s, i) => settled[i].status === 'fulfilled'
     ? { role: s.role, name: s.name, ...(settled[i] as PromiseFulfilledResult<any>).value }
     : { role: s.role, name: s.name, error: 'This evaluator could not finish. Run the review again.' });
   const ok = seats.filter((s: any) => !s.error);
   if (!ok.length) throw new HttpError(502, 'The evaluators could not finish. Try again in a minute.');
-  const chair = await claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP, chairPrompt(o, ok), 6000);
+  const chair = await claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP, chairPrompt(o, ok), 12000);
   const result = { ...chair, seats, at: new Date().toISOString() };
   await db.update('drafts', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { red_team: result });
   await db.audit(ws, 'red-team', `${id}: ${chair.consensus || '?'}, win chance ${chair.winChance ?? '?'}%, ${ok.length}/4 evaluators`);
