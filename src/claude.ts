@@ -14,19 +14,30 @@ export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: s
 }
 
 async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens: number, docs: PdfDoc[] = []): Promise<T> {
-  // A long answer that hits the output limit is continued from where it stopped (up to 3 more turns), so nothing is cut.
-  let acc = '', stop = '';
-  for (let turn = 0; turn < 4; turn++) {
-    const r = await claudeRaw(env, model, prompt, maxTokens, docs, acc ? acc.trimEnd() : '');
-    acc = (acc ? acc.trimEnd() : '') + r.text; stop = r.stop;
-    if (stop !== 'max_tokens') break;
+  // A long answer that hits the output limit is not cut: first ask again with a much larger limit, then, if it is
+  // still too long, ask the model to continue from where it stopped (a normal follow-up turn; current models do not
+  // accept a pre-filled answer), and join the parts.
+  let r = await claudeRaw(env, model, prompt, maxTokens, docs, []);
+  if (r.stop === 'max_tokens') {
+    try { return parseLoose<T>(r.text); } catch { /* unfinished */ }
+    r = await claudeRaw(env, model, prompt, Math.min(32000, Math.max(maxTokens * 2.5, 16000)), docs, []);
+  }
+  let acc = r.text, stop = r.stop;
+  for (let turn = 0; stop === 'max_tokens' && turn < 2; turn++) {
     try { return parseLoose<T>(acc); } catch { /* unfinished: continue */ }
+    try {
+      const c = await claudeRaw(env, model, prompt, 32000, docs, [
+        { role: 'assistant', content: acc.trimEnd() },
+        { role: 'user', content: 'Your answer stopped at the output limit. Continue it from exactly the last character you wrote: no repetition, no preamble, no code fence. Output only the remaining JSON text.' },
+      ]);
+      acc = acc.trimEnd() + c.text.replace(/^```(?:json)?\s*/i, ''); stop = c.stop;
+    } catch { break; }
   }
   try { return parseLoose<T>(acc); }
   catch { if (stop === 'max_tokens') record('claude:output', acc.length, acc.length); throw new HttpError(502, stop === 'max_tokens' ? 'Claude answer was cut off.' : 'Claude returned something unreadable. Try again.'); }
 }
 
-async function claudeRaw(env: Env, model: string, prompt: string, maxTokens: number, docs: PdfDoc[], prefill: string): Promise<{ text: string; stop: string }> {
+async function claudeRaw(env: Env, model: string, prompt: string, maxTokens: number, docs: PdfDoc[], more: { role: string; content: string }[]): Promise<{ text: string; stop: string }> {
   // Per-workspace plan limits and metering (see tenancy.ts).
   const t = env as any;
   if (t.__blocked) throw new HttpError(402, t.__blocked);
@@ -46,7 +57,7 @@ async function claudeRaw(env: Env, model: string, prompt: string, maxTokens: num
         // The last PDF is a cache breakpoint: the same solicitation is read again for requirements, the win plan and any retry, and a cache hit costs a fraction of a fresh read.
         ...docs.map((d, i) => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data }, title: d.name.slice(0, 200), ...(i === docs.length - 1 ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) })),
         { type: 'text', text: prompt + '\n\nReply with the JSON only, no prose and no code fence.' },
-      ] }, ...(prefill ? [{ role: 'assistant', content: prefill }] : [])],
+      ] }, ...more],
     }),
   };
   // Transient failures (rate limit, overload, network) are retried twice with backoff; each try is capped at 4 minutes.
