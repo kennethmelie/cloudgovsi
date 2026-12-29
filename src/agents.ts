@@ -5,6 +5,7 @@ import { profileOf } from './pipeline';
 import { today } from './prompts';
 import { priceStats, recompetes, searchAwards } from './sources/usaspending';
 import { HttpError, Opportunity, Env } from './types';
+import { fit } from './guard';
 
 const P = (o: Opportunity) => ({ title: o.title, number: o.number, agency: o.agency, due: o.due, source: o.source, type: o.type, setAside: o.set_aside, naics: o.naics, summary: o.summary });
 const addDays = (d: string, n: number) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
@@ -101,10 +102,10 @@ Score each criterion 1-5 (5 best) with a one-line reason, grounded only in the d
 Criteria and weights: capability fit 20, past performance relevance 15, customer knowledge 10, competition and incumbent 15, price competitiveness 10, capacity to self-perform 15, time to respond 5, strategic value 5, risk 5.
 OPPORTUNITY: ${JSON.stringify(P(o))}
 pWin: ${o.pwin ?? 'not scored'}; needs subcontractors: ${o.requires_subcontracting ?? 'unknown'}
-REQUIREMENTS: ${JSON.stringify(req?.tabs || {}).slice(0, 30000)}
-MARKET: ${JSON.stringify((o as any).market || {}).slice(0, 8000)}
+REQUIREMENTS: ${fit('agents', req?.tabs || {}, 60000)}
+MARKET: ${fit('agents', (o as any).market || {}, 16000)}
 PROFILE: ${JSON.stringify(await profileOf(db, ws))}
-LESSONS FROM OUR PAST LOSSES (weigh the ones with this agency most): ${JSON.stringify(await lessonsOf(db, ws, (o as any).agency)).slice(0, 6000)}
+LESSONS FROM OUR PAST LOSSES (weigh the ones with this agency most): ${fit('agents', await lessonsOf(db, ws, (o as any).agency), 12000)}
 Return JSON: {"criteria":[{"name":"","weight":0,"score":1,"reason":""}],"recommendation":"go|conditional|nogo","conditions":["what must be true to bid, for conditional"],"summary":"two sentences"}`, 6000);
   const crit = Array.isArray(r.criteria) ? r.criteria : [];
   const wsum = crit.reduce((s: number, c: any) => s + (Number(c.weight) || 0), 0) || 1;
@@ -125,8 +126,8 @@ export async function capturePlan(env: Env, db: Db, ws: string, id: string, owne
     `Write a capture plan for this company bidding as PRIME with NO subcontractors. Today is ${today()}. Ground every point in the data; do not invent customer facts.
 OPPORTUNITY: ${JSON.stringify(P(o))}
 OVERVIEW: ${JSON.stringify(req?.overview || {})}
-REQUIREMENTS: ${JSON.stringify(req?.tabs || {}).slice(0, 25000)}
-MARKET: ${JSON.stringify((o as any).market || {}).slice(0, 6000)}
+REQUIREMENTS: ${fit('agents', req?.tabs || {}, 50000)}
+MARKET: ${fit('agents', (o as any).market || {}, 12000)}
 PROFILE: ${JSON.stringify(await profileOf(db, ws))}
 Return JSON: {"winThemes":["3-5"],"discriminators":["3-5"],"customerHotButtons":["inferred from the solicitation"],"ghosting":["how to contrast with likely competitors"],"risks":[{"risk":"","mitigation":""}],"actions":["next actions"]}`, 6000);
   // Backward planner: milestones counted back from the due date, skipping any already past.
@@ -166,7 +167,7 @@ export async function riskReview(env: Env, db: Db, ws: string, id: string) {
   if (!d?.fields?.length) throw new HttpError(409, 'Have Claude fill the application first.');
   const [w] = await db.select('drafts', `select=win_plan&workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`);
   const r = await claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP,
-    evaluatorPrompt(P(o), req?.tabs || {}, w?.win_plan || null, d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value).slice(0, 9000), needsInput: f.needsInput }))), 10000);
+    evaluatorPrompt(P(o), req?.tabs || {}, w?.win_plan || null, d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value).slice(0, 30000), needsInput: f.needsInput }))), 10000);
   const review = { ...r, at: new Date().toISOString() };
   await db.update('drafts', `workspace_id=eq.${ws}&opportunity_id=eq.${enc(id)}`, { review });
   await db.audit(ws, 'risk-review', `${id}: risk ${r.riskScore}`);
@@ -202,14 +203,14 @@ export async function checkAmendment(env: Env, db: Db, ws: string, o: Opportunit
   if (norm.length < 200) return null;
   const hash = await sha256(norm);
   const prev = (o as any).detail_hash as string | null;
-  if (!prev) { await patch(db, ws, o.id, { detail_hash: hash, detail: norm.slice(0, 60000) }); return null; }
+  if (!prev) { await patch(db, ws, o.id, { detail_hash: hash, detail: norm.slice(0, 200000) }); return null; }
   if (prev === hash) return null;
   const r = await claudeJSON<any>(env, env.CLAUDE_MODEL_FAST,
     `A tracked solicitation page changed. Compare BEFORE and AFTER and summarise what changed that matters to a bidder (due date, scope, requirements, forms, Q&A, attachments). If nothing material changed (only page chrome or counters), set "material": false.
-BEFORE: ${String(o.detail || '').slice(0, 30000)}
-AFTER: ${norm.slice(0, 30000)}
+BEFORE: ${fit('agents:text', String(o.detail || ''), 60000)}
+AFTER: ${fit('agents:text', norm, 60000)}
 Return JSON: {"material":true,"summary":"two or three sentences","impact":"what the bidder must do now","newDue":"YYYY-MM-DD or empty"}`);
-  const p: any = { detail_hash: hash, detail: norm.slice(0, 60000) };
+  const p: any = { detail_hash: hash, detail: norm.slice(0, 200000) };
   if (r.material) {
     p.amended_at = new Date().toISOString();
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.newDue || '')) p.due = r.newDue;

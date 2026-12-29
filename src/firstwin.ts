@@ -9,6 +9,7 @@ import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf } from './pipeline';
 import { Env, HttpError, Opportunity } from './types';
+import { fit } from './guard';
 
 export type Lane = 'setaside' | 'cso' | 'simplified' | 'state' | 'rfi' | 'open';
 export const LANES: Record<Lane, string> = {
@@ -141,7 +142,7 @@ export function runbookPrompt(profile: unknown, o: Opportunity, lane: Lane, step
   return `You are the proposal manager for a small software company bidding as PRIME, self-performing all work, aiming for its first federal award. Today is ${today}.
 COMPANY PROFILE (JSON): ${JSON.stringify(profile)}
 BID (JSON): ${JSON.stringify({ ...brief(o), lane: LANES[lane] })}
-EXTRACTED REQUIREMENTS (may be empty): ${JSON.stringify(req || {}).slice(0, 20000)}
+EXTRACTED REQUIREMENTS (may be empty): ${fit('firstwin', req || {}, 40000)}
 DATED STEPS ALREADY SCHEDULED (JSON): ${JSON.stringify(steps.map(s => ({ id: s.id, title: s.title, due: s.due })))}
 Tailor the runbook to this bid.
 - For every step id give 2-3 specific "how" bullets for THIS bid (what to write, check or ask). Use only facts in the bid, requirements and profile; if a fact is missing, say what to find out.

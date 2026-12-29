@@ -136,11 +136,11 @@ export async function samAttachments(env: Env, url: string | null | undefined, m
         total += g.buf.byteLength; files.push({ name: g.name, kind: 'pdf', bytes: g.buf.byteLength, data: b64(g.buf) });
       } else if (isZip) {
         const x = /\.xlsx$/i.test(g.name) ? await zipText(g.buf, /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/) : await zipText(g.buf, /^(word\/(document|header\d*|footer\d*)\.xml|ppt\/slides\/slide\d+\.xml)$/);
-        const text = xmlText(x).slice(0, 60000);
+        const text = xmlText(x).slice(0, 200000);
         const mk = markingIn(text); if (mk) { controlled.push(`${g.name} (${mk})`); continue; }
         if (text) files.push({ name: g.name, kind: 'text', text }); else skipped.push(g.name + ' (unreadable)');
       } else if (/text|csv|html/i.test(g.type)) {
-        const text = new TextDecoder().decode(g.buf).replace(/<[^>]+>/g, ' ').slice(0, 60000);
+        const text = new TextDecoder().decode(g.buf).replace(/<[^>]+>/g, ' ').slice(0, 200000);
         const mk = markingIn(text); if (mk) { controlled.push(`${g.name} (${mk})`); continue; }
         files.push({ name: g.name, kind: 'text', text });
       } else skipped.push(g.name + ' (format not supported)');

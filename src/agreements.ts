@@ -12,6 +12,7 @@ import { claudeJSON } from './claude';
 import { Db } from './db';
 import { profileOf } from './pipeline';
 import { Env, HttpError } from './types';
+import { fit } from './guard';
 
 export const CHECKLIST = ['Mandatory flow-down clauses (listed, not by blanket reference)', 'Term, scope and options', 'Costs and pricing', 'Payment (timing, pay-when-paid or pay-if-paid)', 'Notices (changes, differing conditions) with periods shorter than the prime\'s', 'Delays', 'Suspensions', 'Termination and default (convenience only when the government terminates the prime)', 'Changes (prosecution of work during disputes)', 'Disputes and sponsored claims against the government', 'Labor and employment', 'Ethics, False Claims Act and certifications', 'Intellectual property and data rights', 'Other compliance (cybersecurity DFARS 252.204-7012 / FAR 52.204-21, Section 889, small business)'];
 
@@ -31,8 +32,8 @@ Check:
 6. Termination for convenience: the sub should be terminable for convenience only when the government terminates the prime, with settlement costs recoverable.
 7. Disputes: since the sub cannot sue the government, is there a sponsored-claim (pass-through) clause, cooperation duties, payment during disputes, False Claims Act and certification allocation.
 8. Payment terms and whether pay-if-paid shifts government nonpayment to the sub.
-COMPANY PROFILE: ${JSON.stringify(profile).slice(0, 4000)}
-AGREEMENT TEXT: ${text.slice(0, 80000)}
+COMPANY PROFILE: ${fit('agreements', profile, 8000)}
+AGREEMENT TEXT: ${fit('agreements:text', text, 160000)}
 Return JSON: {"kind":"teaming|subcontract|jv|cta|mentor-protege|other","summary":"two sentences","coverage":[{"item":"","status":"present|partial|missing","where":"clause ref or empty","note":""}],"issues":[{"severity":"high|medium|low","clause":"ref","issue":"","ask":"the specific change to request"}],"flowdowns":{"present":["clause numbers"],"missingForThisWork":[""],"catchalls":["quoted vague language with ref"]},"questions":["questions to ask the other party before signing"]}`, 9000);
   await db.audit(ws, 'agreement-review', `${role} review: ${r.kind || '?'}, ${(r.issues || []).filter((i: any) => i.severity === 'high').length} high issues`);
   return { ...r, role, at: new Date().toISOString() };

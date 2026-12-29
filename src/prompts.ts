@@ -1,5 +1,6 @@
 import { Opportunity } from './types';
 import type { Snapshot } from './sources/browser';
+import { fit } from './guard';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -27,7 +28,7 @@ export function listingsPrompt(snap: Snapshot, source: string) {
 For "url", copy the exact link from LINKS whose text matches that listing (its title or number). Leave it empty if no link matches; never build a link yourself.
 Return a JSON array: [{"title":"","number":"solicitation or notice number","agency":"","due":"YYYY-MM-DD or empty","url":"","summary":"one or two sentences from the text","naics":"","setAside":"","type":"RFP/RFQ/IFB/Sources Sought/etc"}]. Empty array if none.
 TEXT:
-${snap.text.slice(0, 70000)}
+${fit('prompts:text', snap.text, 140000)}
 LINKS (text → url):
 ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 30000)}`;
 }
@@ -35,7 +36,7 @@ ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 30000)}`;
 export function requirementsPrompt(o: Opportunity, detail: string, profile: unknown, attached: string[] = []) {
   return `You are a proposal manager. Build the requirement set for this solicitation for the company below, bidding as prime with no subcontractors. Use only what the text states; where the text is silent on something every ${o.source} response normally needs (for example NJ forms for NJSTART, SAM registration and reps & certs for federal), add it with "ref":"Standard for ${o.source}; confirm in solicitation".
 OPPORTUNITY: ${JSON.stringify({ title: o.title, number: o.number, agency: o.agency, due: o.due, source: o.source, url: o.url, summary: o.summary, setAside: o.set_aside })}
-SOLICITATION TEXT: ${detail.slice(0, 90000) || '(not available; build from the summary and standard requirements, mark each as confirm)'}
+SOLICITATION TEXT: ${fit('prompts:text', detail, 180000) || '(not available; build from the summary and standard requirements, mark each as confirm)'}
 ${attached.length ? `ATTACHMENTS READ (PDFs are attached as documents above; Word and Excel files are included in the text): ${attached.join('; ')}. The attachments are the controlling source: take requirements, page limits, evaluation factors, CLINs and forms from them and cite the file and section in "ref".` : ''}
 PROFILE: ${JSON.stringify(profile)}
 Return JSON: {"overview":{"scope":"","value":"","period":"","place":"","contact":"","questionsDue":"","due":"","method":"how and where to submit","portalUrl":"https link or empty","sow":"the statement of work or objectives in detail: tasks, deliverables, technical environment, standards, staffing, period and CLINs (up to 5000 characters; empty if no statement of work is available)","evaluation":"evaluation factors and their order of importance, or empty","basis":"best value tradeoff|LPTA|other|unknown","instructions":"Section L (or equivalent) proposal structure: volumes, required sections in order, headings and numbering, page limits per volume, font and format rules; empty if none","factors":[{"id":"M.1 or as numbered","name":"","subfactors":[""],"importance":"most|equal|less|unknown","method":"how it is rated, e.g. adjectival, pass/fail, confidence"}],"pageLimits":"page and format limits, or empty","deviations":"any FAR overhaul (RFO) class deviation, renumbered clause or agency deviation the solicitation cites, or empty","phased":"true if the buy is phased (an early phase without a full proposal), else false"},
@@ -49,12 +50,12 @@ export function draftPrompt(o: Opportunity, overview: unknown, reqs: unknown[], 
   return `Fill out the response package for this solicitation as the company below, prime contractor, no subcontractors.
 OPPORTUNITY: ${JSON.stringify({ title: o.title, number: o.number, agency: o.agency, due: o.due, source: o.source })}
 OVERVIEW: ${JSON.stringify(overview)}
-REQUIREMENTS: ${JSON.stringify(reqs).slice(0, 50000)}
+REQUIREMENTS: ${fit('prompts', reqs, 100000)}
 PROFILE: ${JSON.stringify(profile)}
 ANSWERS THE COMPANY ALREADY GAVE: ${JSON.stringify(answers || {})}
-EXISTING DRAFT FIELDS: ${JSON.stringify(existing).slice(0, 30000)}
+EXISTING DRAFT FIELDS: ${fit('prompts', existing, 60000)}
 ${rfi ? 'This is a Sources Sought / RFI. Produce the response the notice asks for: company information block (UEI, CAGE, size status, NAICS), answers to each question asked, a capability statement tied to the stated need, relevant past performance, and any recommendation the notice invites. Keep it within any page limit given.' : 'Produce one field per item the response must contain: cover letter, each technical section, each form (with every value you can fill), pricing items, past performance entries, key personnel, certifications, and the submission checklist.'} Write in a plain, direct voice, short sentences.
-COMPANY DOCUMENT LIBRARY (prior proposals, past performance, resumes, capability statements; use facts from here, cite the document name in brackets when you rely on it): ${JSON.stringify(library).slice(0, 60000)}
+COMPANY DOCUMENT LIBRARY (prior proposals, past performance, resumes, capability statements; use facts from here, cite the document name in brackets when you rely on it): ${fit('prompts', library, 120000)}
 Never invent facts, prices, people, references, contract numbers, dates, insurance, or certifications that are not in the profile or answers. Where a value is missing, leave the gap marked [NEEDED: …] in the value, set needsInput true and write one specific question for the company.
 Keep ids stable when an existing field matches.
 Return JSON: {"fields":[{"id":"short-slug","section":"Cover|Technical|Forms|Pricing|Past performance|Personnel|Certifications|Checklist","label":"","value":"","needsInput":false,"question":""}]}`;

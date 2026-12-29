@@ -13,14 +13,15 @@ import { Db, enc } from './db';
 import { libraryFor } from './docs';
 import { profileOf } from './pipeline';
 import { Env, HttpError } from './types';
+import { fit } from './guard';
 
 export function winPlanPrompt(o: any, overview: any, reqs: any[], profile: unknown, library: { kind: string; name: string; text: string }[]) {
   return `You are a capture and proposal manager. Build the win plan for this bid so the response scores, not only complies. The company bids as prime with no subcontractors.
 OPPORTUNITY: ${JSON.stringify({ title: o.title, number: o.number, agency: o.agency, due: o.due, source: o.source, setAside: o.set_aside, type: o.type })}
-OVERVIEW (scope, statement of work, evaluation, page limits): ${JSON.stringify(overview || {}).slice(0, 20000)}
-REQUIREMENTS (each with tab, text, ref): ${JSON.stringify(reqs).slice(0, 40000)}
+OVERVIEW (scope, statement of work, evaluation, page limits): ${fit('winplan', overview || {}, 40000)}
+REQUIREMENTS (each with tab, text, ref): ${fit('winplan', reqs, 80000)}
 PROFILE: ${JSON.stringify(profile)}
-COMPANY DOCUMENT LIBRARY (the only place proof can come from besides the profile): ${JSON.stringify(library).slice(0, 40000)}
+COMPANY DOCUMENT LIBRARY (the only place proof can come from besides the profile): ${fit('winplan', library, 80000)}
 
 Do this:
 1. Shred the instructions and the evaluation criteria. Make the outline mirror the evaluation: one section per factor and subfactor in the order and with the headings and numbering the instructions require, each with the requirements it must answer (cite ref), its page budget (split the page limit by importance), and what an evaluator would write down as a strength there. If the notice has no formal Section L/M, use its stated criteria or, for an RFI or quote, what the buyer said matters.
@@ -54,7 +55,7 @@ export async function buildWinPlan(env: Env, db: Db, ws: string, id: string) {
 /** The writer's brief added to the draft prompt when a win plan exists. */
 export function draftGuidance(win: any) {
   if (!win || !(win.outline || []).length) return '';
-  return `WIN PLAN (follow it): ${JSON.stringify({ mission: win.mission, hotButtons: win.hotButtons, outline: win.outline, themes: win.themes, fbp: win.fbp, ghosting: win.ghosting }).slice(0, 30000)}
+  return `WIN PLAN (follow it): ${fit('winplan', { mission: win.mission, hotButtons: win.hotButtons, outline: win.outline, themes: win.themes, fbp: win.fbp, ghosting: win.ghosting }, 60000)}
 Write to score, not only to comply:
 - Technical fields follow the outline: same ids, headings and order, one field per outline section, labelled "<id> <heading>".
 - Open every technical section with its theme stated as a benefit to the agency's mission, in the evaluator's own words from the criteria.
@@ -68,9 +69,9 @@ Write to score, not only to comply:
 export function evaluatorPrompt(o: any, tabs: any, win: any, fields: any[]) {
   return `Act as a government source selection evaluation board member scoring this draft. First check compliance, then score.
 OPPORTUNITY: ${JSON.stringify(o)}
-REQUIREMENTS: ${JSON.stringify(tabs || {}).slice(0, 25000)}
-EVALUATION CRITERIA AND WIN PLAN: ${JSON.stringify(win ? { evaluation: win.evaluation, outline: win.outline, themes: win.themes } : 'none: take the criteria from the requirements overview').slice(0, 15000)}
-DRAFT: ${JSON.stringify(fields).slice(0, 100000)}
+REQUIREMENTS: ${fit('winplan', tabs || {}, 50000)}
+EVALUATION CRITERIA AND WIN PLAN: ${fit('winplan', win ? { evaluation: win.evaluation, outline: win.outline, themes: win.themes } : 'none: take the criteria from the requirements overview', 30000)}
+DRAFT: ${fit('winplan', fields, 200000)}
 For each evaluation factor give the adjectival rating you would assign (Outstanding, Good, Acceptable, Marginal, Unacceptable), the strengths you could document (each must exceed a requirement in a way that benefits the government, with the field id where it is), weaknesses and risks. Flag framing mistakes that cost points: capability-centric writing ("we are", company history first), features without mission benefit, claims without proof, themes that appear only in the summary, answers out of the order the instructions require, requirement not traceable, generic boilerplate, wrong page or format. For each, give the fix.
 Return JSON: {"riskScore":0-100 (100 = high risk of losing or being non-responsive),"verdict":"one sentence","factors":[{"factor":"","rating":"Outstanding|Good|Acceptable|Marginal|Unacceptable","strengths":[{"text":"","fieldId":""}],"weaknesses":[""],"risks":[""],"toRaise":"the single change that would raise this rating"}],
 "framing":[{"mistake":"","fieldId":"","fix":""}],

@@ -1,4 +1,5 @@
 import { Env, HttpError } from './types';
+import { record } from './guard';
 
 /** Calls the Claude Messages API and returns the reply parsed as JSON. */
 export type PdfDoc = { name: string; data: string };
@@ -13,6 +14,19 @@ export async function claudeJSON<T = unknown>(env: Env, model: string, prompt: s
 }
 
 async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens: number, docs: PdfDoc[] = []): Promise<T> {
+  // A long answer that hits the output limit is continued from where it stopped (up to 3 more turns), so nothing is cut.
+  let acc = '', stop = '';
+  for (let turn = 0; turn < 4; turn++) {
+    const r = await claudeRaw(env, model, prompt, maxTokens, docs, acc ? acc.trimEnd() : '');
+    acc = (acc ? acc.trimEnd() : '') + r.text; stop = r.stop;
+    if (stop !== 'max_tokens') break;
+    try { return parseLoose<T>(acc); } catch { /* unfinished: continue */ }
+  }
+  try { return parseLoose<T>(acc); }
+  catch { if (stop === 'max_tokens') record('claude:output', acc.length, acc.length); throw new HttpError(502, stop === 'max_tokens' ? 'Claude answer was cut off.' : 'Claude returned something unreadable. Try again.'); }
+}
+
+async function claudeRaw(env: Env, model: string, prompt: string, maxTokens: number, docs: PdfDoc[], prefill: string): Promise<{ text: string; stop: string }> {
   // Per-workspace plan limits and metering (see tenancy.ts).
   const t = env as any;
   if (t.__blocked) throw new HttpError(402, t.__blocked);
@@ -32,7 +46,7 @@ async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens:
         // The last PDF is a cache breakpoint: the same solicitation is read again for requirements, the win plan and any retry, and a cache hit costs a fraction of a fresh read.
         ...docs.map((d, i) => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data }, title: d.name.slice(0, 200), ...(i === docs.length - 1 ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {}) })),
         { type: 'text', text: prompt + '\n\nReply with the JSON only, no prose and no code fence.' },
-      ] }],
+      ] }, ...(prefill ? [{ role: 'assistant', content: prefill }] : [])],
     }),
   };
   // Transient failures (rate limit, overload, network) are retried twice with backoff; each try is capped at 4 minutes.
@@ -51,9 +65,7 @@ async function claudeOnce<T>(env: Env, model: string, prompt: string, maxTokens:
     throw new HttpError(r.status === 429 || r.status === 529 ? 503 : 502, r.status === 429 || r.status === 529 ? 'The AI service is busy. Try again in a minute.' : 'The AI service returned an error. Try again.');
   }
   const data: any = await r.json();
-  const text: string = (data.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('');
-  try { return parseLoose<T>(text); }
-  catch { throw new HttpError(502, data.stop_reason === 'max_tokens' ? 'Claude answer was cut off.' : 'Claude returned something unreadable. Try again.'); }
+  return { text: (data.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''), stop: String(data.stop_reason || '') };
 }
 
 export function parseLoose<T>(text: string): T {

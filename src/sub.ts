@@ -8,6 +8,7 @@ import { today } from './prompts';
 import { Snapshot } from './sources/browser';
 import { searchAwards } from './sources/usaspending';
 import { Env, HttpError, Opportunity } from './types';
+import { fit } from './guard';
 
 /**
  * Subcontractor tab. CloudGovSI scores everything as prime first; this module looks at the
@@ -131,7 +132,7 @@ For "url", copy an exact link from LINKS that belongs to that listing (its title
 For "contactEmail", copy an email address only if it appears in that listing's text.
 Return a JSON array: [{"title":"","prime":"business name","description":"one or two sentences","naics":"6-digit code","place":"","closes":"M/D/YYYY or YYYY-MM-DD or empty","starts":"","contact":"point of contact name","contactEmail":"","url":""}]. Empty array if none.
 TEXT:
-${snap.text.slice(0, 70000)}
+${fit('sub:text', snap.text, 140000)}
 LINKS (text → url):
 ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`;
 }

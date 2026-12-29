@@ -8,6 +8,7 @@ import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf } from './pipeline';
 import { HttpError, Env } from './types';
+import { fit } from './guard';
 
 export const RED_TEAM_PLANS = ['pro', 'enterprise', 'internal', 'trial'];
 
@@ -49,7 +50,7 @@ function chairPrompt(o: any, reports: any[]) {
 Rank fixes by how much they change the award decision: deficiencies (non-responsive, ineligible) first, then high-severity weaknesses raised by more than one evaluator, then the rest. Merge duplicates and list everyone who raised each one.
 Note where evaluators disagree. Do not add new findings that no evaluator raised.
 OPPORTUNITY: ${JSON.stringify(o)}
-REPORTS: ${JSON.stringify(reports).slice(0, 60000)}
+REPORTS: ${fit('redteam', reports, 120000)}
 Return JSON: {"consensus":"Outstanding|Good|Acceptable|Marginal|Unacceptable","winChance":0-100,"outcome":"one plain sentence on the likely result as written","verdict":"two plain sentences",
 "fixes":[{"fix":"","fieldId":"","severity":"deficiency|high|medium|low","raisedBy":["technical|contracting|price|pastperf"]}],
 "disagreements":[{"topic":"","views":""}]}
@@ -69,11 +70,11 @@ export async function redTeam(env: Env, db: Db, ws: string, id: string) {
   if (!d?.fields?.length) throw new HttpError(409, 'Have Claude fill the application first.');
   const p: any = profile || {};
   const ctx = `OPPORTUNITY: ${JSON.stringify(o)}
-REQUIREMENTS: ${JSON.stringify(r?.tabs || {}).slice(0, 25000)}
-OVERVIEW: ${JSON.stringify(r?.overview || {}).slice(0, 6000)}
-EVALUATION CRITERIA: ${JSON.stringify(d.win_plan ? { evaluation: d.win_plan.evaluation, outline: d.win_plan.outline } : 'none: take them from the requirements overview').slice(0, 12000)}
+REQUIREMENTS: ${fit('redteam', r?.tabs || {}, 50000)}
+OVERVIEW: ${fit('redteam', r?.overview || {}, 12000)}
+EVALUATION CRITERIA: ${fit('redteam', d.win_plan ? { evaluation: d.win_plan.evaluation, outline: d.win_plan.outline } : 'none: take them from the requirements overview', 24000)}
 OFFEROR FACTS ON FILE (for eligibility checks only): ${JSON.stringify({ sizeStatus: p.sizeStatus, naics: p.naics, certifications: p.certifications, uei: p.uei ? 'on file' : 'missing', cage: p.cage ? 'on file' : 'missing' })}
-DRAFT: ${JSON.stringify(d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value || '').slice(0, 8000), needsInput: f.needsInput }))).slice(0, 90000)}`;
+DRAFT: ${fit('redteam', d.fields.map((f: any) => ({ id: f.id, section: f.section, label: f.label, value: String(f.value || '').slice(0, 30000), needsInput: f.needsInput })), 180000)}`;
 
   // The four seats run at the same time; one failing does not stop the others.
   const settled = await Promise.allSettled(SEATS.map(s => claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP, seatPrompt(s, ctx), 6000)));

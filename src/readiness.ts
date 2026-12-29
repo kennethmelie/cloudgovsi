@@ -13,6 +13,7 @@ import { libraryFor } from './docs';
 import { profileOf } from './pipeline';
 import { vaultState } from './vault';
 import { Env } from './types';
+import { fit } from './guard';
 
 export const CERTS = [
   { id: '8a', name: '8(a) Business Development', match: /8\s*\(a\)/i, who: 'At least 51% owned and controlled by US citizens who are socially and economically disadvantaged; usually two years in business; personal net worth, income and asset limits apply.', gives: '8(a) set-asides and sole-source awards; a nine-year program with mentoring.', link: 'https://certify.sba.gov' },
@@ -74,8 +75,8 @@ export async function capabilityStatement(env: Env, db: Db, ws: string, agency =
   const c: any = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, `Write a one-page government capability statement for this company${agency ? `, tailored to ${agency}` : ''}. Government buyers skim it in under a minute: lead with what the company does for the buyer's mission, then proof.
 Use only facts in the profile and documents. Never invent customers, contracts, numbers, certifications or people. Where something standard is missing (past performance, a differentiator with proof), put it in "gaps" instead of the page.
 Plain, direct, short sentences.
-PROFILE: ${JSON.stringify(profile).slice(0, 15000)}
-DOCUMENTS: ${JSON.stringify(library).slice(0, 25000)}
+PROFILE: ${fit('readiness', profile, 30000)}
+DOCUMENTS: ${fit('readiness', library, 50000)}
 AGENCIES THE COMPANY IS PURSUING: ${JSON.stringify([...new Set(opps.map((o: any) => o.agency).filter(Boolean))].slice(0, 15))}
 Return JSON: {"headline":"one line: what you do for whom","summary":"two or three sentences","competencies":["5-7 core competencies, each a short phrase"],"differentiators":["3-4, each with its proof"],"pastPerformance":[{"client":"","work":"","result":""}],"gaps":["what to add to make it stronger"]}`, 5000);
   const certs = [p.sizeStatus, ...(Array.isArray(p.certifications) ? p.certifications : [p.certifications])].filter(Boolean).map((x: any) => typeof x === 'string' ? x : x.name || JSON.stringify(x));

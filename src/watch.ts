@@ -9,6 +9,7 @@ import { Db, enc } from './db';
 import { profileOf, saveListings } from './pipeline';
 import { fetchSnapshot, snapshot, Snapshot } from './sources/browser';
 import { Env, HttpError, Listing, publicUrl } from './types';
+import { fit } from './guard';
 
 export type WatchKind = 'bids' | 'forecast' | 'news' | 'signal';
 
@@ -77,7 +78,7 @@ Mark "matched" with the TRACKED names the item is about, or ["Your line of work"
 TRACKED: ${JSON.stringify(track.slice(0, 80))}
 Return JSON: [{"title":"","url":"","published":"YYYY-MM-DD or empty","matched":[""]}]
 TEXT:
-${snap.text.slice(0, 40000)}
+${fit('watch:text', snap.text, 80000)}
 LINKS:
 ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`;
 }
@@ -96,7 +97,7 @@ function listPrompt(snap: Snapshot, kind: WatchKind, name: string) {
 For "url", copy the exact link from LINKS that belongs to the item, or leave it empty.
 Return JSON: [{"title":"","number":"","agency":"","due":"YYYY-MM-DD: response due date, or for a forecast the expected solicitation date; empty if none","url":"","summary":"one or two sentences incl. estimated value and set-aside if shown","naics":"","setAside":""}]. Empty array if none.
 TEXT:
-${snap.text.slice(0, 60000)}
+${fit('watch:text', snap.text, 120000)}
 LINKS:
 ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 25000)}`;
 }
@@ -275,7 +276,7 @@ export async function readWatch(env: Env, db: Db, ws: string, page: any) {
 For each, copy the exact link from LINKS, say who receives the money (towns, counties, nonprofits, schools, universities) and the technology work it is likely to create. Never invent a program or link.
 Return JSON: [{"title":"program name: likely tech work","url":"","published":"YYYY-MM-DD deadline if shown, else empty","matched":["who receives it"]}]
 TEXT:
-${snap.text.slice(0, 40000)}
+${fit('watch:text', snap.text, 80000)}
 LINKS:
 ${snap.links.map(l => l.t + ' → ' + l.h).join('\n').slice(0, 20000)}`, 5000);
     const keep = (Array.isArray(items) ? items : []).filter(i => i && i.title && /^https:\/\//.test(i.url || '') && snap.links.some(l => l.h === i.url));

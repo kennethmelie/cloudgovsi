@@ -9,6 +9,8 @@ import { requestSignin } from './signin';
 import { reconcileProfile } from './sources/samentity';
 import { collectGarbage } from './gc';
 import { redTeam } from './redteam';
+import { capabilityScout, lastMaintenance, runMaintenance } from './maintenance';
+import { flushTruncations } from './guard';
 import { addMember, ownerEmail, planOf, priceList, quote, requestPlan, createWorkspace, dueForDaily, markDaily, flushUsage, isOperator, listMembers, myWorkspaces, pickWorkspace, planInfo, removeMember, setSecret, getSecret, secretInfo, setTenant, TenantEnv, tenantEnv, tenants, workspaceForInbound } from './tenancy';
 import { bundle, packageDocs, setDates, vaultState } from './vault';
 import { addWatch, ingestNewsEmail, listWatch, readWatch, removeWatch } from './watch';
@@ -209,6 +211,8 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       ]);
       return json({ requirements: rq || null, draft: dr || null });
     }
+    case 'GET maintenance': return json({ last: await lastMaintenance(db, ws), capability: await capabilityScout(db, ws) });
+    case 'POST maintenance': return json(await runMaintenance(env, db, ws, { fix: true }));
     case 'GET subready': return json(await readyToSub(db, ws));
     case 'PUT subready': return json(await saveSubReady(db, ws, me.email, body || {}));
     case 'POST teaming': return json(await teamingDraft(env, db, ws, String(body.kind || ''), String(body.id || '')));
@@ -446,7 +450,8 @@ async function tick(env: Env, db: Db) {
     const t = await tenantEnv(env, w.id);
     await markDaily(env, w.id);
     if (t.__blocked) continue;
-    try { await daily(t, db, w.id); } catch (e) { console.error('daily', w.id, e); } finally { await flushUsage(env, t); }
+    try { await daily(t, db, w.id); } catch (e) { console.error('daily', w.id, e); }
+    try { await runMaintenance(t, db, w.id); } catch (e) { console.error('maintenance', w.id, e); } finally { await flushUsage(env, t); }
   }
 }
 
@@ -474,6 +479,7 @@ export default {
     const res = await this.handle(req, env);
     const t = (req as any).__tenant as TenantEnv | undefined;
     if (t) ctx.waitUntil(flushUsage(env, t));
+    ctx.waitUntil(flushTruncations(env));
     const path = new URL(req.url).pathname;
     if (!path.startsWith('/api/')) return res;
     const rid = req.headers.get('cf-ray') || '';
@@ -547,8 +553,8 @@ export default {
     const db = new Db(env, 'service');
     // Every 10 minutes: prepare the next campaign packages. Once a day: the full morning run.
     // Every 10 minutes: campaign packages for every workspace with a campaign on, then one customer's morning run.
-    if (ev.cron === '*/10 * * * *') { ctx.waitUntil(tick(env, db).catch(e => console.error('tick', e))); return; }
+    if (ev.cron === '*/10 * * * *') { ctx.waitUntil(tick(env, db).catch(e => console.error('tick', e)).finally(() => flushTruncations(env))); return; }
     ctx.waitUntil(collectGarbage(env, false).then(r => console.log(JSON.stringify({ at: 'gc', report: r.report }))).catch(e => console.error('gc', e)));
-    ctx.waitUntil((async () => { const t = await tenantEnv(env, env.DEFAULT_WORKSPACE_ID); try { await daily(t, db, env.DEFAULT_WORKSPACE_ID); } finally { await flushUsage(env, t); } })().catch(e => console.error('daily', e)));
+    ctx.waitUntil((async () => { const t = await tenantEnv(env, env.DEFAULT_WORKSPACE_ID); try { await daily(t, db, env.DEFAULT_WORKSPACE_ID); } catch (e) { console.error('daily', e); } try { await runMaintenance(t, db, env.DEFAULT_WORKSPACE_ID); } finally { await flushUsage(env, t); await flushTruncations(env); } })().catch(e => console.error('daily', e)));
   },
 };

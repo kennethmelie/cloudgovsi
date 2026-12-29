@@ -12,6 +12,7 @@ import { getSecret } from './tenancy';
 import { libraryFor } from './docs';
 import { pool, withTimeout } from './agentpool';
 import { EMAIL_SOURCES, Env, HttpError, Listing, Opportunity, Source } from './types';
+import { record } from './guard';
 
 export const slug = (s: string) => (s || 'x').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'opp';
 const isoDate = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
@@ -27,7 +28,7 @@ function toOpp(ws: string, source: Source, l: Listing): Opportunity {
     title: String(l.title).slice(0, 500), number: l.number || null, agency: l.agency || null,
     due: isoDate(l.due), url: l.url && /^https:\/\//.test(l.url) ? l.url : null,
     summary: l.summary || null, naics: l.naics || null, set_aside: l.setAside || null,
-    type: l.type || null, detail: l.detail ? l.detail.slice(0, 60000) : null,
+    type: l.type || null, detail: l.detail ? l.detail.slice(0, 200000) : null,
     // Every row in one save carries the same columns, so contacts is always set (an empty list when the notice names none;
     // the column is NOT NULL).
     contacts: l.contacts && l.contacts.length ? l.contacts : [],
@@ -218,6 +219,34 @@ async function oppOf(db: Db, ws: string, id: string): Promise<Opportunity> {
 
 const TAB_KEYS = ['eligibility', 'technical', 'forms', 'pricing', 'pastPerformance', 'personnel', 'submission'];
 
+/** Splits text into parts no longer than `max`, at attachment or paragraph boundaries where possible. */
+export function splitText(t: string, max: number): string[] {
+  const out: string[] = []; let rest = t;
+  while (rest.length > max) {
+    let cut = rest.lastIndexOf('\n\n=== ATTACHMENT:', max);
+    if (cut < max * 0.5) cut = rest.lastIndexOf('\n\n', max);
+    if (cut < max * 0.5) cut = rest.lastIndexOf('\n', max);
+    if (cut < max * 0.5) cut = max;
+    out.push(rest.slice(0, cut)); rest = rest.slice(cut);
+  }
+  out.push(rest);
+  return out;
+}
+
+/** Adds the requirements found in a later part to the first part's, without duplicates. */
+export function mergeRequirements(a: any, b: any) {
+  const norm = (x: any) => String(x?.text || '').toLowerCase().replace(/\W+/g, ' ').trim();
+  for (const k of TAB_KEYS) {
+    const seen = new Set((a[k] || []).map(norm));
+    a[k] = [...(a[k] || []), ...(b[k] || []).filter((x: any) => { const n = norm(x); if (!n || seen.has(n)) return false; seen.add(n); return true; })];
+  }
+  const ov = a.overview || {}, bo = b.overview || {};
+  for (const [k, v] of Object.entries(bo)) if (v && (ov[k] === undefined || ov[k] === '' || ov[k] === null || (Array.isArray(ov[k]) && !ov[k].length))) ov[k] = v;
+  a.overview = ov;
+  a.contacts = [...(a.contacts || []), ...(b.contacts || [])];
+  return a;
+}
+
 export async function extractRequirements(env: Env, db: Db, ws: string, id: string) {
   const o = await oppOf(db, ws, id);
   let detail = o.detail || '';
@@ -232,14 +261,21 @@ export async function extractRequirements(env: Env, db: Db, ws: string, id: stri
   const texts = att.files.filter(f => f.kind === 'text').map(f => `\n\n=== ATTACHMENT: ${f.name} ===\n${f.text}`).join('');
   const pdfs = att.files.filter(f => f.kind === 'pdf').map(f => ({ name: f.name, data: f.data! }));
   const names = att.files.map(f => f.name);
+  // Long solicitations are read in parts of up to 140,000 characters and the requirements merged, so nothing past the first part is lost.
+  const parts = splitText(detail + texts, 140000);
+  if (parts.length > 1) record('requirements:parts', (detail + texts).length, parts.length);
+  const profile = await profileOf(db, ws);
+  const ask = (text: string, i: number, withPdfs: boolean) => claudeJSON<any>(env, env.CLAUDE_MODEL_DEEP,
+    requirementsPrompt(o, parts.length > 1 ? `[PART ${i + 1} OF ${parts.length} of the solicitation text. Extract every requirement in this part; other parts are read separately.]\n${text}` : text, profile, withPdfs ? names : att.files.filter(f => f.kind === 'text').map(f => f.name)), 16000, withPdfs ? pdfs : []);
   let r: any;
-  try { r = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, requirementsPrompt(o, (detail + texts).slice(0, 150000), await profileOf(db, ws), names), 16000, pdfs); }
+  try { r = await ask(parts[0] || '', 0, true); }
   catch (e: any) {
     // A PDF Claude can't take (scanned, protected, too many pages) shouldn't sink the whole package.
     if (!pdfs.length) throw e;
-    r = await claudeJSON(env, env.CLAUDE_MODEL_DEEP, requirementsPrompt(o, (detail + texts).slice(0, 150000), await profileOf(db, ws), att.files.filter(f => f.kind === 'text').map(f => f.name)), 16000);
+    r = await ask(parts[0] || '', 0, false);
     att.skipped.push(...pdfs.map(p => p.name + ' (Claude could not read this PDF)'));
   }
+  for (let i = 1; i < parts.length; i++) r = mergeRequirements(r, await ask(parts[i], i, false));
   r.overview = { ...(r.overview || {}), attachmentsRead: names.filter(n => !att.skipped.some(s => s.startsWith(n))), attachmentsSkipped: att.skipped, controlled: att.controlled };
   if (att.controlled.length) await db.audit(ws, 'controlled', `${id}: ${att.controlled.length} file(s) with controlled markings were not stored or sent to AI: ${att.controlled.join('; ').slice(0, 300)}`);
   const tabs: Record<string, any[]> = {};
