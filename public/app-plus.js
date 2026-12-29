@@ -4,7 +4,7 @@ const enc = encodeURIComponent;
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const money = n => n ? '$' + Math.round(n).toLocaleString('en-US') : '—';
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
-const UI = { mode: 'table', fSource: '', fDecision: '', fSet: '', cal: null, recompetes: null, draftMail: null, newKey: '' };
+const UI = { mode: 'table', fSource: '', fDecision: '', fSet: '', fQ: '', cal: null, recompetes: null, draftMail: null, newKey: '' };
 try { UI.mode = localStorage.getItem('cgsi-mode') || 'table'; } catch (e) {}
 const DEC = { go: ['Go', 'var(--green)'], conditional: ['Conditional', 'var(--orange)'], nogo: ['No go', 'var(--red)'] };
 const KINDS = [['past_performance', 'Past performance'], ['capability', 'Capability statement'], ['resume', 'Resume'], ['proposal', 'Prior proposal'], ['certification', 'Certification'], ['other', 'Other']];
@@ -18,12 +18,14 @@ function tools() {
   $('#boardTools').innerHTML = `<div class="seg"><button class="${UI.mode === 'table' ? 'on' : ''}" data-mode="table">Table</button><button class="${UI.mode === 'kanban' ? 'on' : ''}" data-mode="kanban">Kanban</button></div>
     <select id="fSource" aria-label="Source"><option value="">All sources</option>${srcs.map(s => `<option ${UI.fSource === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <select id="fDecision" aria-label="Decision"><option value="">Any decision</option>${Object.entries(DEC).map(([k, v]) => `<option value="${k}" ${UI.fDecision === k ? 'selected' : ''}>${v[0]}</option>`).join('')}<option value="none" ${UI.fDecision === 'none' ? 'selected' : ''}>Not decided</option></select>
-    <input id="fSet" placeholder="Set-aside contains…" value="${esc(UI.fSet)}" style="width:190px">`;
+    <input id="fSet" placeholder="Set-aside contains…" value="${esc(UI.fSet)}" style="width:190px">
+    <input id="fQ" type="search" placeholder="Search title, number, agency…" value="${esc(UI.fQ)}" style="width:240px" aria-label="Search bids">`;
 }
 function filtered(list) {
   return list.filter(o => (!UI.fSource || o.source === UI.fSource)
     && (!UI.fDecision || (UI.fDecision === 'none' ? !o.go_decision : o.go_decision === UI.fDecision))
-    && (!UI.fSet || String(o.set_aside || '').toLowerCase().includes(UI.fSet.toLowerCase())));
+    && (!UI.fSet || String(o.set_aside || '').toLowerCase().includes(UI.fSet.toLowerCase()))
+    && (!UI.fQ || UI.fQ.toLowerCase().split(/\s+/).filter(Boolean).every(w => [o.title, o.number, o.agency, o.summary, o.naics, o.source].join(' ').toLowerCase().includes(w))));
 }
 function badges(o) {
   return `${o.go_decision ? `<span class="tag" style="background:${DEC[o.go_decision][1]}">${DEC[o.go_decision][0]}${o.go_score != null ? ' ' + o.go_score : ''}</span>` : ''}${o.amended_at ? '<span class="tag" style="background:var(--purple)">Amended</span>' : ''}${o.stale ? '<span class="tag" style="background:#676879">Stale</span>' : ''}`;
@@ -51,7 +53,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'fSource') { UI.fSource = e.target.value; C.render(); }
   if (e.target.id === 'fDecision') { UI.fDecision = e.target.value; C.render(); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'fSet') { UI.fSet = e.target.value; clearTimeout(UI.t); UI.t = setTimeout(() => { C.render(); const i = $('#fSet'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); } });
+document.addEventListener('input', e => { if (e.target.id === 'fQ') { UI.fQ = e.target.value; clearTimeout(UI.tq); UI.tq = setTimeout(() => { C.render(); const i = $('#fQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); return; } if (e.target.id === 'fSet') { UI.fSet = e.target.value; clearTimeout(UI.t); UI.t = setTimeout(() => { C.render(); const i = $('#fSet'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); } });
 
 /* ---------------- pursuit tools under the requirements view ---------------- */
 function afterContract(o) {
@@ -81,7 +83,7 @@ function afterContract(o) {
     ${UI.draftMail && UI.draftMail.id === o.id ? `<div class="mail">${UI.draftMail.warning ? `<div class="banner">${esc(UI.draftMail.warning)}</div>` : ''}<div class="field"><label>To</label><input id="mTo" value="${esc(UI.draftMail.to || '')}"></div><div class="field"><label>Subject</label><input id="mSub" value="${esc(UI.draftMail.subject || '')}"></div><div class="field"><label>Message</label><textarea id="mBody" rows="9">${esc(UI.draftMail.body || '')}</textarea></div><div class="bar"><button class="ghost" id="mCopy">Copy message</button><a class="pill" id="mOpen" style="background:var(--blue);text-decoration:none" href="#">Open in my email</a><span class="muted">You review and send it yourself.</span></div></div>` : ''}</div>`;
   if (amends.length) h += `<div class="panel"><h4>Amendments detected</h4>${amends.map(a => `<div class="req"><div>${esc(a.summary)}<small>${esc(new Date(a.detected_at).toLocaleString())}${a.impact ? ' · Action: ' + esc(a.impact) : ''}</small></div></div>`).join('')}</div>`;
   h += `<div class="panel"><h4>Tasks &amp; milestones</h4>${taskRows(tasks)}<div class="bar"><input id="tTitle" placeholder="New task" style="flex:2"><input id="tDue" type="date" style="width:170px"><button class="ghost" id="tAdd" data-opp="${esc(o.id)}">Add task</button></div></div>`;
-  h += `<div class="panel"><h4>Notes</h4><div class="bar"><textarea id="nBody" rows="2" placeholder="Call with the program office, questions sent…" style="flex:1;min-height:60px"></textarea><button class="ghost" id="nAdd">Add note</button></div>${notes.map(n => `<div class="led"><div>${esc(new Date(n.created_at).toLocaleString())}<br><b>${esc(n.author_email || '')}</b></div><div>${esc(n.body)}</div></div>`).join('')}</div>`;
+  h += `<div class="panel"><h4>Notes</h4><div class="bar"><textarea id="nBody" rows="2" placeholder="Call with the program office, questions sent…" style="flex:1;min-height:60px"></textarea><button class="ghost" id="nAdd">Add note</button></div>${notes.map(n => `<div class="led"><div><button class="ghost copy" data-delnote="${esc(n.id)}" aria-label="Delete note" style="float:right">✕</button>${esc(new Date(n.created_at).toLocaleString())}<br><b>${esc(n.author_email || '')}</b></div><div>${esc(n.body)}</div></div>`).join('')}</div>`;
   $('#contract').insertAdjacentHTML('beforeend', h);
 }
 function taskRows(list) {
@@ -166,7 +168,8 @@ function renderCalendar() {
   $('#calendar').innerHTML = `<div class="bar"><button class="ghost" id="calPrev" aria-label="Previous month">‹</button><h3 style="margin:0;min-width:180px;text-align:center">${esc(label)}</h3><button class="ghost" id="calNext" aria-label="Next month">›</button><button class="ghost" id="calToday">Today</button></div>
     <div class="scroll"><div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(w => `<div class="chead">${w}</div>`).join('')}${cells}</div></div>
     <h3 class="sec">Open tasks${overdue ? ` <span class="tag" style="background:var(--red)">${overdue} overdue</span>` : ''}</h3>${taskRows(open.slice().sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9'))))}
-    <div class="bar"><input id="tTitle" placeholder="New task" style="flex:2"><input id="tDue" type="date" style="width:170px"><button class="ghost" id="tAdd" data-opp="">Add task</button></div>`;
+    <div class="bar"><input id="tTitle" placeholder="New task" style="flex:2"><input id="tDue" type="date" style="width:170px"><button class="ghost" id="tAdd" data-opp="">Add task</button></div>
+    ${(() => { const done = S.tasks.filter(x => x.done).sort((a, b) => String(b.due || '').localeCompare(String(a.due || ''))); return done.length ? `<details style="margin-top:8px"><summary>Done (${done.length})</summary>${taskRows(done.slice(0, 100))}</details>` : ''; })()}`;
 }
 
 /* ---------------- recompetes ---------------- */
@@ -245,6 +248,7 @@ async function click(e) {
   const kc = t.closest('.kcard'); if (kc) { S.sel = kc.dataset.id; S.tab = 'overview'; C.go('contract'); return true; }
   const op = t.closest('[data-open]'); if (op) { S.sel = op.dataset.open; S.tab = 'overview'; C.go('contract'); return true; }
   const tk = t.closest('[data-task]'); if (tk) { await C.api('tasks/' + tk.dataset.task, 'PATCH', { done: tk.checked }).catch(err => C.note(err.message)); await C.load(); return true; }
+  const dn = t.closest('[data-delnote]'); if (dn) { await C.api('notes/' + dn.dataset.delnote, 'DELETE').catch(err => C.note(err.message)); await C.load(); return true; }
   const dt = t.closest('[data-deltask]'); if (dt) { await C.api('tasks/' + dt.dataset.deltask, 'DELETE').catch(err => C.note(err.message)); await C.load(); return true; }
   const ml = t.closest('[data-mail]'); if (ml && o) { C.busy(ml, 'Drafting…', async () => { const r = await C.api('outreach/' + enc(o.id), 'POST', { purpose: 'clarifying questions about the solicitation' }); UI.draftMail = { id: o.id, ...r, to: r.to || (o.contacts[+ml.dataset.mail] || {}).email || '' }; C.render(); }); return true; }
   const tr = t.closest('[data-track]'); if (tr) { run(tr, 'Tracking…', async () => { await C.api('recompetes', 'POST', UI.recompetes[+tr.dataset.track]); }); return true; }

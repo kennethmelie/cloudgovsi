@@ -2,6 +2,7 @@ import { evaluatorPrompt } from './winplan';
 import { claudeJSON } from './claude';
 import { Db, enc } from './db';
 import { profileOf } from './pipeline';
+import { signatureRule } from './sub';
 import { today } from './prompts';
 import { priceStats, recompetes, searchAwards } from './sources/usaspending';
 import { HttpError, Opportunity, Env } from './types';
@@ -187,6 +188,7 @@ OPPORTUNITY: ${JSON.stringify(P(o))}
 OVERVIEW: ${JSON.stringify(req?.overview || {})}
 CONTACTS: ${JSON.stringify(contacts)}
 PROFILE CONTACT: ${JSON.stringify((await profileOf(db, ws) as any).contact || '')}
+${signatureRule(await profileOf(db, ws))}
 Return JSON: {"to":"email or empty","subject":"","body":"","warning":""}`);
 }
 

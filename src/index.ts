@@ -122,8 +122,14 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     }
     case 'PUT profile': {
       const data = body && typeof body === 'object' ? body : {};
-      if (!data.govspend) { const [cur] = await db.select('capture_profiles', `select=data&${f}`); if (cur?.data?.govspend) data.govspend = cur.data.govspend; }
-      await db.upsert('capture_profiles', { workspace_id: ws, data: { ...data, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }, 'workspace_id');
+      // Merge onto what is stored, so settings other screens keep in the profile (GovSpend, Ready to sub) survive any client.
+      const [cur] = await db.select('capture_profiles', `select=data&${f}`);
+      const { updatedAt: _a, ...before } = cur?.data || {};
+      const { updatedAt: _b, ...incoming } = data as any;
+      const merged = { ...before, ...incoming };
+      // Saving without a change keeps the last-changed date, so the capability statement scout isn't fooled.
+      if (cur && JSON.stringify(merged) === JSON.stringify(before)) return json({ ok: true, unchanged: true });
+      await db.upsert('capture_profiles', { workspace_id: ws, data: { ...merged, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }, 'workspace_id');
       await db.audit(ws, 'profile', 'updated by ' + me.email);
       return json({ ok: true });
     }
@@ -348,6 +354,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       return json({ ok: true });
     }
     case 'DELETE tasks': { await db.call(`/tasks?${f}&id=eq.${Number(id)}`, { method: 'DELETE' }); return json({ ok: true }); }
+    case 'DELETE notes': { await db.call(`/notes?${f}&id=eq.${Number(id)}`, { method: 'DELETE' }); await db.audit(ws, 'note', `deleted by ${me.email}`); return json({ ok: true }); }
     case 'POST notes': {
       const text = String(body.body || '').trim().slice(0, 4000);
       if (!text) throw new HttpError(400, 'Write a note first.');

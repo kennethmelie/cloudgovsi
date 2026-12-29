@@ -283,11 +283,18 @@ export async function saveSubReady(db: Db, ws: string, who: string, b: any) {
   return { ok: true };
 }
 
+/** How a drafted email must end: the workspace's own signature word for word when it has one. */
+export function signatureRule(profile: any) {
+  const sig = String(profile?.emailSignature || '').trim();
+  return sig ? `End the email with exactly this signature, line for line, and nothing after it:\n${sig}` : 'End with a short signature from the profile contact: name, title, company and email.';
+}
+
 export function outreachPrompt(profile: any, kind: 'bid' | 'notice' | 'prime', target: any, ready?: any) {
   return `Draft a short teaming email from the company to a prime contractor. Today is ${today()}.
 Voice: plain, direct, short sentences, like a busy founder writing it himself. No buzzwords, no flattery, no exclamation marks. Never use the phrase "I came across".
 Content: who we are in one line, the specific scope we would self-perform as a subcontractor, one or two relevant past performance points from the profile, our registrations (UEI, CAGE, NAICS, size status) if given, and a simple ask (a short call, or their small business liaison's contact). Under 170 words.
 Never invent facts, contract numbers, people or certifications not in the profile.
+${signatureRule(profile)}
 ${kind === 'bid' ? 'This is about a specific solicitation the prime may bid on.' : kind === 'notice' ? 'This answers a subcontracting opportunity the prime posted on SBA SUBNet.' : 'This is a general introduction to a prime that wins work in our NAICS codes.'}
 TARGET (JSON): ${JSON.stringify(target)}
 PROFILE (JSON): ${JSON.stringify({ legalName: profile.legalName, dba: profile.dba, uei: profile.uei, cage: profile.cage, naics: profile.naics, sizeStatus: profile.sizeStatus, certifications: profile.certifications, capabilities: String(profile.capabilities || '').slice(0, 1500), pastPerformance: String(profile.pastPerformance || '').slice(0, 1500), contact: profile.contact })}
